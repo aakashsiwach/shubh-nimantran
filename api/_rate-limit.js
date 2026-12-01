@@ -35,17 +35,18 @@ function checkRateLimit(req, options) {
   return {
     allowed: entry.count <= limit,
     remaining: Math.max(0, limit - entry.count),
-    retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000))
+    retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+    count: entry.count
   };
 }
 
 async function checkPersistentRateLimit(req, options) {
   var opts = options || {};
+  var limit = opts.limit || 30;
   var mem = checkRateLimit(req, opts);
   if (!mem.allowed) return mem;
   if (!process.env.DATABASE_URL || opts.skipDb) return mem;
 
-  var limit = opts.limit || 30;
   var windowSec = Math.max(1, Math.ceil((opts.windowMs || 60000) / 1000));
   var key = ((opts.prefix || "api") + ":" + getClientIp(req)).slice(0, 140);
 
@@ -65,11 +66,28 @@ async function checkPersistentRateLimit(req, options) {
     return {
       allowed: count <= limit,
       remaining: Math.max(0, limit - count),
-      retryAfterSec: Number(row.retry_after) || windowSec
+      retryAfterSec: Number(row.retry_after) || windowSec,
+      degraded: false
     };
-  } catch (e) {
-    // Graceful fallback if rate_limits table has not been migrated yet
-    return mem;
+  } catch (err) {
+    console.error("[rate-limit] persistent Neon lookup failed:", err && err.message ? err.message : err);
+    if (opts.failClosed || process.env.RATE_LIMIT_FAIL_CLOSED === "1") {
+      return {
+        allowed: false,
+        unavailable: true,
+        degraded: true,
+        remaining: 0,
+        retryAfterSec: 30
+      };
+    }
+    // Tightened emergency per-instance cap while DB limiter is degraded
+    var emergencyLimit = Math.max(2, Math.floor(limit / 3));
+    return {
+      allowed: mem.count <= emergencyLimit,
+      remaining: Math.max(0, emergencyLimit - mem.count),
+      retryAfterSec: mem.retryAfterSec,
+      degraded: true
+    };
   }
 }
 

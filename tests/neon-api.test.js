@@ -17,7 +17,7 @@ function mockRes() {
   };
 }
 
-test("migrations list in order and execute idempotently", async () => {
+test("migrations list in order, lock, validate checksums, and execute idempotently", async () => {
   const { listMigrations, splitStatements, runMigrations } = require("../scripts/migrate");
   const list = listMigrations(path.resolve(__dirname, "..", "db", "migrations"));
   assert.ok(list.length >= 2);
@@ -28,16 +28,30 @@ test("migrations list in order and execute idempotently", async () => {
   assert.equal(stmts.length, 2);
   assert.match(stmts[1], /'x;y'/);
 
-  const queries = [];
-  const appliedVersions = [];
+  const appliedMap = new Map();
+  let lockHeld = false;
   const fakeFetch = async (_url, init) => {
     const body = JSON.parse(init.body);
-    queries.push(body.query);
-    if (/SELECT version FROM schema_migrations/i.test(body.query)) {
-      return { ok: true, status: 200, json: async () => ({ rows: appliedVersions.map((v) => ({ version: v })) }) };
+    if (/INSERT INTO schema_migration_lock/i.test(body.query)) {
+      if (lockHeld) return { ok: true, status: 200, json: async () => ({ rows: [] }) };
+      lockHeld = true;
+      return { ok: true, status: 200, json: async () => ({ rows: [{ id: 1 }] }) };
+    }
+    if (/DELETE FROM schema_migration_lock/i.test(body.query)) {
+      lockHeld = false;
+      return { ok: true, status: 200, json: async () => ({ rows: [] }) };
+    }
+    if (/SELECT version, checksum FROM schema_migrations/i.test(body.query)) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          rows: Array.from(appliedMap.entries()).map(([version, checksum]) => ({ version, checksum }))
+        })
+      };
     }
     if (/INSERT INTO schema_migrations/i.test(body.query)) {
-      appliedVersions.push(body.params[0]);
+      appliedMap.set(body.params[0], body.params[1]);
     }
     return { ok: true, status: 200, json: async () => ({ rows: [] }) };
   };
@@ -53,6 +67,20 @@ test("migrations list in order and execute idempotently", async () => {
     fetchFn: fakeFetch
   });
   assert.deepEqual(secondRun, []);
+
+  // Verify checksum tamper detection
+  appliedMap.set("001_initial.sql", "tampered-checksum");
+  await assert.rejects(
+    runMigrations({ connectionString: "postgres://user:pass@ep-demo.neon.tech/neondb", fetchFn: fakeFetch }),
+    /checksum mismatch/i
+  );
+
+  // Verify lock contention fails cleanly
+  lockHeld = true;
+  await assert.rejects(
+    runMigrations({ connectionString: "postgres://user:pass@ep-demo.neon.tech/neondb", fetchFn: fakeFetch }),
+    /schema_migration_lock/i
+  );
 });
 
 test("queryNeon retries transient 503 responses once and returns rows", async () => {
@@ -328,22 +356,49 @@ test("invitations, wishes, and rsvp handlers enforce auth, validation, parent ch
     }, demoWish);
     assert.equal(demoWish.statusCode, 201);
 
-    // 9. CORS blocks untrusted cross-origin writes with 403 and echoes trusted origins
-    const evilOriginRes = mockRes();
-    await rsvpHandler({
-      method: "POST",
-      headers: { origin: "https://evil.example", "x-forwarded-for": "10.0.0.5" },
-      body: { slug: "aarav-ananya-2027", guestName: "Evil", attending: "yes" }
-    }, evilOriginRes);
-    assert.equal(evilOriginRes.statusCode, 403);
+    // 9. Strict CORS blocks third-party *.vercel.app / *.onrender.com origins while allowing canonical origins
+    for (const badOrigin of ["https://evil.example", "https://stranger-app.vercel.app", "https://other.onrender.com"]) {
+      const deniedRes = mockRes();
+      await rsvpHandler({
+        method: "POST",
+        headers: { origin: badOrigin, "x-forwarded-for": "10.0.0.5" },
+        body: { slug: "aarav-ananya-2027", guestName: "Evil", attending: "yes" }
+      }, deniedRes);
+      assert.equal(deniedRes.statusCode, 403, `Expected 403 for ${badOrigin}`);
+    }
 
-    const trustedCorsRes = mockRes();
-    await invitationsHandler({
-      method: "OPTIONS",
-      headers: { origin: "https://shubh-nimantran-ashen.vercel.app" }
-    }, trustedCorsRes);
-    assert.equal(trustedCorsRes.statusCode, 200);
-    assert.equal(trustedCorsRes.headers["access-control-allow-origin"], "https://shubh-nimantran-ashen.vercel.app");
+    for (const okOrigin of [
+      "https://shubh-nimantran-ashen.vercel.app",
+      "https://shubh-nimantran-lxrf.onrender.com",
+      "https://aakashsiwach.github.io"
+    ]) {
+      const trustedCorsRes = mockRes();
+      await invitationsHandler({
+        method: "OPTIONS",
+        headers: { origin: okOrigin }
+      }, trustedCorsRes);
+      assert.equal(trustedCorsRes.statusCode, 200);
+      assert.equal(trustedCorsRes.headers["access-control-allow-origin"], okOrigin);
+    }
+
+    // 10. Degraded rate-limit tightens emergency cap & supports fail-closed mode
+    const savedFetch = global.fetch;
+    const origErr = console.error;
+    console.error = () => {};
+    rl.resetRateLimits();
+    try {
+      global.fetch = async () => ({ ok: false, status: 500, json: async () => ({ message: "db down" }) });
+      const rl1 = await rl.checkPersistentRateLimit({ headers: { "x-forwarded-for": "9.9.9.9" } }, { prefix: "deg", limit: 9, windowMs: 60000 });
+      assert.equal(rl1.degraded, true);
+      assert.equal(rl1.allowed, true);
+      const rlStrict = await rl.checkPersistentRateLimit({ headers: { "x-forwarded-for": "9.9.9.8" } }, { prefix: "deg", limit: 9, failClosed: true });
+      assert.equal(rlStrict.allowed, false);
+      assert.equal(rlStrict.unavailable, true);
+    } finally {
+      global.fetch = savedFetch;
+      console.error = origErr;
+      rl.resetRateLimits();
+    }
 
     // 10. DELETE /api/invitations requires valid Host Key and unpublishes slug
     const badDel = mockRes();

@@ -98,12 +98,27 @@ function isAllowedOrigin(origin, hostHeader) {
 
   if (hostHeader && parsed.host.toLowerCase() === String(hostHeader).toLowerCase()) return true;
   if (hostname === "localhost" || hostname === "127.0.0.1") return true;
-  if (hostname === "aakashsiwach.github.io") return true;
-  if (hostname.endsWith(".vercel.app") && protocol === "https:") return true;
-  if (hostname.endsWith(".onrender.com") && protocol === "https:") return true;
 
-  var extra = String(process.env.ALLOWED_ORIGINS || "").split(",").map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
-  return extra.indexOf(raw.toLowerCase()) > -1;
+  var allowlist = new Set([
+    "https://shubh-nimantran-ashen.vercel.app",
+    "https://shubh-nimantran-lxrf.onrender.com",
+    "https://aakashsiwach.github.io"
+  ]);
+  [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ].forEach(function (envHost) {
+    if (envHost && String(envHost).trim()) {
+      allowlist.add("https://" + String(envHost).trim().toLowerCase());
+    }
+  });
+  String(process.env.ALLOWED_ORIGINS || "").split(",").forEach(function (entry) {
+    var v = entry.trim().toLowerCase();
+    if (v) allowlist.add(v);
+  });
+
+  return allowlist.has(parsed.origin.toLowerCase());
 }
 
 function applyCors(req, res, methods, allowHeaders) {

@@ -183,11 +183,11 @@ The site itself has no build step or runtime dependencies. Node.js 20+ is only n
 npm test
 ```
 
-The test suite checks JavaScript syntax, the classic invitation configuration, published repository links, removed RSVP references, and Unicode-safe invitation payload encoding. GitHub Actions runs the same checks on pushes to `main` and pull requests.
+The test suite checks JavaScript syntax, the classic invitation configuration, published repository links, removed WhatsApp RSVP links, API security/CORS/validation, migration idempotency/checksums, and Unicode-safe invitation payload encoding. GitHub Actions runs the same checks on pushes to `main` and pull requests.
 
 ## 🔐 Privacy and security
 
-The builder is client-only: drafts stay in the current browser's local storage, and the PIN is a convenience lock rather than secure authentication. Shared invitation links carry their data in the URL fragment; anyone with the full link can read that data. GitHub Pages files are public. Avoid putting sensitive personal details in invitations. See [SECURITY.md](SECURITY.md) for details.
+Client-only `#i=` / `#g=` links keep drafts in browser `localStorage` and pack public invitation data in the URL fragment. When hosted on Vercel with Neon DB enabled, cloud `?slug=` updates, deletion, and viewing guest RSVP phone numbers require the host's 32-char **Host Recovery Key** (`X-Edit-Token`, stored as a SHA-256 hash). See [SECURITY.md](SECURITY.md) and [DEPLOY.md](DEPLOY.md) for details.
 
 ## 🧪 Try it on your computer
 
@@ -239,7 +239,7 @@ Inside **`builder.html`**, tap **✨ Draft with Gemini** in any invitation's edi
 - **Bring your own key:** Paste a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). By default it stays only in `sessionStorage` for your current tab (with an option to remember it in `localStorage`), and it is never packed into shared `#i=` or `#g=` invitation links.
 - **Zero-retention requests:** Requests set `store: false` and send directly from your browser to `https://generativelanguage.googleapis.com/v1/interactions`, keeping the site 100% static and GitHub Pages compatible.
 
-### 🌐 Dual Deployment (GitHub Pages + Vercel + Neon DB) & 9:16 Wedding Scroll Story
+### 🌐 Production Architecture (Vercel + Neon DB & Static Mirrors) + 9:16 Wedding Scroll Story
 
-- **[wedding-invite.html](wedding-invite.html)** provides a dedicated 10-card `9:16` scroll-story wedding invite (paper scroll reveal, instant rose/lotus petals, Google Calendar integration, swipeable event dress codes, WhatsApp wishes, photo dropzone, and Google Maps).
-- **[DEPLOY.md](DEPLOY.md)** documents how the exact same codebase deploys statically to **GitHub Pages** and **Vercel** with optional **Neon PostgreSQL** serverless APIs (`/api/health`, `/api/invitations`, `/api/wishes`) via [db/schema.sql](db/schema.sql).
+- **[wedding-invite.html](wedding-invite.html)** provides a dedicated 10-card `9:16` scroll-story wedding invite (paper scroll reveal, instant rose/lotus petals, Google Calendar integration, swipeable event dress codes, wishes, photo dropzone, and Google Maps).
+- **[DEPLOY.md](DEPLOY.md)** documents the production split: **Vercel** hosts the UI + `/api/*` serverless backend (`/api/health`, `/api/invitations`, `/api/wishes`, `/api/rsvp`) + **Neon PostgreSQL** (via versioned migrations in `db/migrations/` and the least-privilege `shubh_runtime` role in [db/roles.sql](db/roles.sql)), while **GitHub Pages** and **Render Static** serve client-only static mirrors using `#i=`/`#g=` links.

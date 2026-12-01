@@ -64,7 +64,9 @@ module.exports = async (req, res) => {
       });
       if (!rate.allowed) {
         setHeaderSafe(res, "Retry-After", String(rate.retryAfterSec));
-        return res.status(429).json({ error: "Too many save requests. Please wait a minute." });
+        return res.status(rate.unavailable ? 503 : 429).json({
+          error: rate.unavailable ? "Service temporarily unavailable." : "Too many save requests. Please wait a minute."
+        });
       }
 
       const body = parseBody(req);
@@ -131,7 +133,9 @@ module.exports = async (req, res) => {
       });
       if (!rate.allowed) {
         setHeaderSafe(res, "Retry-After", String(rate.retryAfterSec));
-        return res.status(429).json({ error: "Too many update requests. Please wait a minute." });
+        return res.status(rate.unavailable ? 503 : 429).json({
+          error: rate.unavailable ? "Service temporarily unavailable." : "Too many update requests. Please wait a minute."
+        });
       }
 
       const body = parseBody(req);

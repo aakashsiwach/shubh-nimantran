@@ -41,7 +41,9 @@ module.exports = async (req, res) => {
       });
       if (!rate.allowed) {
         setHeaderSafe(res, "Retry-After", String(rate.retryAfterSec));
-        return res.status(429).json({ error: "Please wait a minute before posting another blessing." });
+        return res.status(rate.unavailable ? 503 : 429).json({
+          error: rate.unavailable ? "Service temporarily unavailable." : "Please wait a minute before posting another blessing."
+        });
       }
 
       const body = parseBody(req);

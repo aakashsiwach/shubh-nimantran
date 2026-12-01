@@ -1,3 +1,6 @@
+# Render Blueprint — applies ONLY if migrating /api/* backend to a Render Node Web Service.
+# Live Render mirror (https://shubh-nimantran-lxrf.onrender.com/) currently runs as a Static Site;
+# production /api/* Serverless Functions + Neon DB run on Vercel (https://shubh-nimantran-ashen.vercel.app/).
 services:
   - type: web
     name: shubh-nimantran
