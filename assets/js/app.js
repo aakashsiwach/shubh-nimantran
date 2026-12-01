@@ -244,13 +244,71 @@
     } else if (name === "radha") {
       art = '<svg viewBox="0 0 360 240" role="presentation"><path class="lotus" d="M180 208Q104 154 142 105Q166 128 180 164Q194 128 218 105Q256 154 180 208Z"/><path class="lotus" d="M180 207Q58 181 91 125Q137 143 180 207Q223 143 269 125Q302 181 180 207Z"/><path class="feather-stem" d="M180 170Q165 78 210 20Q270 61 237 119Q218 151 180 170Z"/><ellipse class="feather-eye" cx="211" cy="82" rx="17" ry="29"/></svg><span class="motif-caption">बरसाना · राधा रानी</span>';
     } else if (name === "shiv") {
-      art = '<svg viewBox="0 0 360 240" role="presentation"><path class="moon" d="M254 28A48 48 0 1 0 302 88A39 39 0 1 1 254 28Z"/><path class="mountain" d="M20 210L108 102L153 162L215 70L340 210Z"/><path class="trident" d="M180 204V36M180 74Q125 73 137 26Q151 48 180 50Q209 48 223 26Q235 73 180 74M153 204H207"/></svg><span class="motif-caption">कैलाश · हर हर महादेव</span>';
+      art = '<svg viewBox="0 0 360 240" role="presentation"><path class="moon" d="M254 28A48 48 0 1 0 302 88A39 39 0 1 1 254 28Z"/><path class="mountain" d="M20 210L108 102L153 162L215 70L340 210Z"/><path class="trident" d="M180 204V36M180 74Q125 73 137 26Q151 48 180 50Q209 48 223 26Q235 73 180 74M153 204H207"/></svg><span class="motif-caption">कैलाश · शिव पार्वती · हर हर महादेव</span>';
     } else if (name === "ram-sita") {
       art = '<svg viewBox="0 0 360 240" role="presentation"><circle class="sun-disc" cx="180" cy="98" r="72"/><path class="bow" d="M92 28Q210 105 92 204M92 28Q68 116 92 204"/><path class="arrow" d="M92 115L286 115M270 99L286 115L270 131"/></svg><span class="motif-caption">अयोध्या · सिया राम</span>';
+    } else if (name === "ganesh") {
+      art = '<svg viewBox="0 0 360 240" role="presentation"><circle class="sun-disc" cx="180" cy="108" r="76"/><path class="lotus" d="M180 208Q108 164 142 122Q166 140 180 172Q194 140 218 122Q252 164 180 208Z"/><path class="trident" d="M140 62C156 40 204 40 220 62M180 46V122C180 144 206 146 206 128"/><circle class="moon" cx="180" cy="76" r="10"/></svg><span class="motif-caption">॥ श्री गणेशाय नमः · मंगल मूर्ति ॥</span>';
     } else if (name === "lakshmi" || name === "saraswati") {
       art = '<svg viewBox="0 0 360 240" role="presentation"><path class="lotus" d="M180 205Q95 150 132 98Q161 120 180 162Q199 120 228 98Q265 150 180 205Z"/><path class="lotus" d="M180 202Q56 176 86 119Q135 138 180 202Q225 138 274 119Q304 176 180 202Z"/><circle class="sun-disc" cx="180" cy="91" r="48"/></svg><span class="motif-caption">शुभ मंगल · दिव्य आशीर्वाद</span>';
     }
     return art ? '<div class="divine-motif motif-' + esc(name) + '" aria-hidden="true">' + art + '</div>' : "";
+  }
+
+  function sanitizeDoodleSvg(raw) {
+    var s = String(raw || "").trim();
+    if (!s || !/^<svg\b/i.test(s) || /<(script|foreignObject|iframe|object|embed|image|style|a)\b/i.test(s)) return "";
+    if (/\bon[a-z]+\s*=|javascript:|data:text\/html/i.test(s)) return "";
+    return s;
+  }
+
+  function doodlesHTML(kind, customDoodle) {
+    var out = "";
+    var presets = {
+      "celestial": [
+        '<svg viewBox="0 0 80 80"><path d="M48 16a24 24 0 1 0 18 36 20 20 0 1 1-18-36z" fill="currentColor" opacity=".8"/><path d="M18 22l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor"/></svg>',
+        '<svg viewBox="0 0 80 80"><path d="M40 8l5 22 22 5-22 5-5 22-5-22-22-5 22-5z" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>'
+      ],
+      "floral-vine": [
+        '<svg viewBox="0 0 80 80"><path d="M12 68C28 48 44 36 66 14M28 52c10-2 16-8 18-18-10 2-16 8-18 18zM44 36c10-2 16-8 18-18-10 2-16 8-18 18z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
+        '<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="7" fill="currentColor"/><ellipse cx="40" cy="22" rx="7" ry="12" fill="none" stroke="currentColor" stroke-width="2"/><ellipse cx="40" cy="58" rx="7" ry="12" fill="none" stroke="currentColor" stroke-width="2"/><ellipse cx="22" cy="40" rx="12" ry="7" fill="none" stroke="currentColor" stroke-width="2"/><ellipse cx="58" cy="40" rx="12" ry="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
+      ],
+      "peacock-dance": [
+        '<svg viewBox="0 0 80 80"><path d="M40 70Q26 42 44 14Q62 32 50 56Q45 64 40 70Z" fill="none" stroke="currentColor" stroke-width="2.5"/><ellipse cx="44" cy="34" rx="7" ry="11" fill="currentColor" opacity=".65"/></svg>',
+        '<svg viewBox="0 0 80 80"><path d="M16 56L64 24" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="30" cy="47" r="2" fill="#fff"/><circle cx="40" cy="40" r="2" fill="#fff"/><circle cx="50" cy="33" r="2" fill="#fff"/></svg>'
+      ],
+      "temple-bells": [
+        '<svg viewBox="0 0 80 80"><path d="M40 8v12M40 20c-14 0-16 20-20 30h40c-4-10-6-30-20-30z" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="40" cy="56" r="4" fill="currentColor"/></svg>',
+        '<svg viewBox="0 0 80 80"><path d="M24 44h32c-2 14-8 20-16 20s-14-6-16-20z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M40 20c5 7 7 13 7 17a7 7 0 0 1-14 0c0-4 2-10 7-17z" fill="currentColor" opacity=".8"/></svg>'
+      ],
+      "floating-lotus": [
+        '<svg viewBox="0 0 80 80"><path d="M40 60Q20 44 30 24Q37 32 40 46Q43 32 50 24Q60 44 40 60Z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M40 60Q12 52 18 34Q30 40 40 60Q50 40 62 34Q68 52 40 60Z" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+        '<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="18" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 4"/><circle cx="40" cy="40" r="6" fill="currentColor"/></svg>'
+      ]
+    };
+
+    if (kind && presets[kind]) {
+      var list = presets[kind];
+      out += '<div class="moving-doodles doodle-mode-float" aria-hidden="true">' +
+        list.map(function (svg, i) {
+          return '<span class="doodle-item d-' + (i + 1) + '">' + svg + '</span>';
+        }).join("") +
+        '<span class="doodle-item d-3">' + list[0] + '</span>' +
+        '<span class="doodle-item d-4">' + list[list.length - 1] + '</span>' +
+      "</div>";
+    }
+    if (customDoodle && customDoodle.svg) {
+      var safeSvg = sanitizeDoodleSvg(customDoodle.svg);
+      if (safeSvg) {
+        var motion = /^(float|sway|orbit|twinkle|bloom)$/.test(customDoodle.motion || "") ? customDoodle.motion : "float";
+        out += '<div class="moving-doodles doodle-mode-' + motion + '" aria-hidden="true">' +
+          '<span class="doodle-item d-1">' + safeSvg + '</span>' +
+          '<span class="doodle-item d-2">' + safeSvg + '</span>' +
+          '<span class="doodle-item d-3">' + safeSvg + '</span>' +
+        "</div>";
+      }
+    }
+    return out;
   }
 
   function namesHTML(names, joiner) {
@@ -264,7 +322,7 @@
     var whenLine = [c.dateText || (c.when ? fmtDate(c.when) : ""), c.timeText || (c.when ? fmtTime(c.when) : ""), c.place].filter(has).join(" · ");
 
     /* HERO */
-    h += '<section class="hero" id="top">' + (c.bgfx === "off" ? "" : '<div class="hero-fx" aria-hidden="true"></div>') + motifHTML(c.motif) + decorHTML(c.decor) + '<div class="hero-inner">';
+    h += '<section class="hero" id="top">' + (c.bgfx === "off" ? "" : '<div class="hero-fx" aria-hidden="true"></div>') + motifHTML(c.motif) + doodlesHTML(c.doodles, c.customDoodle) + decorHTML(c.decor) + '<div class="hero-inner">';
     h += c.cover
       ? '<figure class="cover rise r1"><img src="' + esc(c.cover) + '" alt="' + esc(c.names.join(" and ")) + '"></figure>'
       : '<div class="rise r1">' + emblemHTML(c.emblem) + "</div>";
@@ -437,13 +495,47 @@
       "</svg></div>";
   }
 
-  var GATE_BY_TYPE = { wedding: "doli", engagement: "fade", reception: "doli", anniversary: "fade", birthday: "zoom", housewarming: "unfold", babyshower: "zoom", naming: "curtain", mundan: "curtain", puja: "unfold", party: "zoom" };
+  function royalGateHTML() {
+    return '<div class="royal-arch" aria-hidden="true"><svg viewBox="0 0 360 120">' +
+      '<path d="M10 118Q180 8 350 118" fill="none" stroke="var(--accent)" stroke-width="3"/>' +
+      '<path d="M36 118Q180 28 324 118" fill="none" stroke="var(--accent-soft)" stroke-width="1.5" stroke-dasharray="4 6"/>' +
+      '<path d="M180 12l7 16h-14z" fill="var(--accent)"/>' +
+      '<circle cx="180" cy="34" r="7" fill="var(--accent)"/><circle cx="110" cy="54" r="4" fill="var(--accent)"/><circle cx="250" cy="54" r="4" fill="var(--accent)"/>' +
+    '</svg></div>';
+  }
+
+  function bhagwanEntryHTML(motif) {
+    var deityNote = motif === "shiv" ? "॥ हर हर महादेव · शिव पार्वती ॥"
+      : motif === "krishna" || motif === "radha" ? "॥ श्री राधे कृष्ण ॥"
+      : motif === "ram-sita" ? "॥ श्री सीताराम ॥"
+      : motif === "lakshmi" ? "॥ श्री महालक्ष्म्यै नमः ॥"
+      : motif === "saraswati" ? "॥ श्री सरस्वत्यै नमः ॥"
+      : "॥ श्री गणेशाय नमः ॥";
+    return '<div class="bhagwan-aura" aria-hidden="true">' +
+      '<div class="bhagwan-halo"></div>' +
+      '<p class="bhagwan-mantra" lang="sa">' + deityNote + "</p>" +
+    "</div>";
+  }
+
+  function lotusGateHTML() {
+    return '<div class="lotus-gate-art" aria-hidden="true"><svg viewBox="0 0 220 120">' +
+      '<path class="lg-p l1" d="M110 105Q48 75 78 24Q101 38 110 76Q119 38 142 24Q172 75 110 105Z"/>' +
+      '<path class="lg-p l2" d="M110 105Q14 90 36 46Q74 56 110 105Q146 56 184 46Q206 90 110 105Z"/>' +
+    '</svg></div>';
+  }
+
+  var GATE_BY_TYPE = { wedding: "doli", engagement: "fade", reception: "royal-gate", anniversary: "fade", birthday: "zoom", housewarming: "unfold", babyshower: "zoom", naming: "curtain", mundan: "curtain", puja: "bhagwan", party: "zoom" };
   function gateHTML(c) {
     var g = c.gate;
     var pattern = "";
-    var anim = /^(doors|curtain|unfold|fade|zoom|doli)$/.test(g.anim || "") ? g.anim : (GATE_BY_TYPE[c.type] || "doors");
+    var anim = /^(doors|curtain|unfold|fade|zoom|doli|royal-gate|bhagwan|scroll|lotus-bloom)$/.test(g.anim || "") ? g.anim : (GATE_BY_TYPE[c.type] || "doors");
+    var extra = anim === "doli" ? doliHTML()
+      : anim === "royal-gate" ? royalGateHTML()
+      : anim === "bhagwan" ? bhagwanEntryHTML(c.motif)
+      : anim === "lotus-bloom" ? lotusGateHTML()
+      : "";
     return '<div class="gate gate-' + anim + '" id="gate">' +
-      (anim === "doli" ? doliHTML() : "") +
+      extra +
       '<div class="door l"><span class="knob"></span></div><div class="door r"><span class="knob"></span></div>' +
       '<div class="gate-card">' +
       (has(c.topLine) ? '<p class="top-line small">' + txt(c.topLine) + "</p>" : "") +

@@ -52,6 +52,26 @@
       compliments: {
         type: "string",
         description: "Sign-off name for the hosting family or group, e.g. 'Sharma & Mehta Families'."
+      },
+      recommendedGate: {
+        type: "string",
+        enum: ["royal-gate", "bhagwan", "scroll", "lotus-bloom", "doli", "doors", "curtain", "unfold", "fade", "zoom"],
+        description: "Best opening gate animation style for this celebration."
+      },
+      recommendedEffects: {
+        type: "string",
+        enum: ["petals", "rosePetals", "lotusPetals", "jasminePetals", "cherryPetals", "goldLeaves", "feathers", "embers", "sparkles", "confetti"],
+        description: "Best falling petal or particle effect for this occasion."
+      },
+      recommendedMotif: {
+        type: "string",
+        enum: ["", "krishna", "shiv", "radha", "ram-sita", "ganesh", "lakshmi", "saraswati"],
+        description: "Optional divine theme motif if appropriate, or empty string."
+      },
+      recommendedDoodles: {
+        type: "string",
+        enum: ["", "celestial", "floral-vine", "peacock-dance", "temple-bells", "floating-lotus"],
+        description: "Optional moving doodle pack for the hero section."
       }
     },
     required: [
@@ -62,8 +82,32 @@
       "invitationMessage",
       "invitationAfter",
       "footer",
-      "compliments"
+      "compliments",
+      "recommendedGate",
+      "recommendedEffects",
+      "recommendedMotif",
+      "recommendedDoodles"
     ]
+  };
+
+  var DOODLE_SCHEMA = {
+    type: "object",
+    properties: {
+      title: {
+        type: "string",
+        description: "Short 2-4 word title for the doodle."
+      },
+      motion: {
+        type: "string",
+        enum: ["float", "sway", "orbit", "twinkle", "bloom"],
+        description: "Animation style for the moving doodle."
+      },
+      svg: {
+        type: "string",
+        description: "Minimalist clean line-art SVG markup with viewBox='0 0 80 80', using currentColor for stroke/fill and only <path>, <circle>, <ellipse>, <rect>, <polygon>, <polyline>, <line>, or <g> elements."
+      }
+    },
+    required: ["title", "motion", "svg"]
   };
 
   function safeStorage(kind) {
@@ -162,6 +206,22 @@
     return trailing.join("\n").trim();
   }
 
+  function sanitizeSvg(raw) {
+    var s = String(raw || "").trim();
+    if (!s) return "";
+    if (s.indexOf("```") === 0) {
+      s = s.replace(/^```(?:svg|xml)?\s*/i, "").replace(/\s*```$/, "").trim();
+    }
+    if (!/^<svg\b/i.test(s)) return "";
+    // Strip unsafe tags and inline event handlers / javascript URLs
+    s = s.replace(/<(script|foreignObject|iframe|object|embed|image|style|a)\b[\s\S]*?<\/\1>/gi, "");
+    s = s.replace(/<(script|foreignObject|iframe|object|embed|image|style|a)\b[^>]*\/?>/gi, "");
+    s = s.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    s = s.replace(/\s+(?:xlink:)?href\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    if (!/^<svg\b[^>]*>[\s\S]*<\/svg>$/i.test(s)) return "";
+    return s;
+  }
+
   function parseStructuredDraft(rawText) {
     var text = String(rawText || "").trim();
     if (!text) throw new Error("Gemini returned an empty response.");
@@ -177,7 +237,28 @@
       invitationMessage: String(parsed.invitationMessage || "").trim(),
       invitationAfter: String(parsed.invitationAfter || "").trim(),
       footer: String(parsed.footer || "").trim(),
-      compliments: String(parsed.compliments || "").trim()
+      compliments: String(parsed.compliments || "").trim(),
+      recommendedGate: String(parsed.recommendedGate || "").trim(),
+      recommendedEffects: String(parsed.recommendedEffects || "").trim(),
+      recommendedMotif: String(parsed.recommendedMotif || "").trim(),
+      recommendedDoodles: String(parsed.recommendedDoodles || "").trim()
+    };
+  }
+
+  function parseDoodleResponse(rawText) {
+    var text = String(rawText || "").trim();
+    if (!text) throw new Error("Gemini returned an empty doodle response.");
+    if (text.indexOf("```") === 0) {
+      text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+    }
+    var parsed = JSON.parse(text);
+    var safeSvg = sanitizeSvg(parsed.svg);
+    if (!safeSvg) throw new Error("Generated SVG doodle failed safety validation.");
+    var motion = /^(float|sway|orbit|twinkle|bloom)$/.test(parsed.motion || "") ? parsed.motion : "float";
+    return {
+      title: String(parsed.title || "Custom Doodle").trim(),
+      motion: motion,
+      svg: safeSvg
     };
   }
 
@@ -238,6 +319,7 @@
       "- When writing in Hindi (हिन्दी), use natural, respectful Devanagari script (e.g. 'शुभ विवाह', 'सादर निमंत्रण').",
       "- When writing in Hinglish, blend warm English with affectionate Hindi expressions in Latin script.",
       "- If hosts or family names are provided, tailor 'compliments' naturally; otherwise provide a tasteful generic family sign-off.",
+      "- Recommend fitting 'recommendedGate', 'recommendedEffects', 'recommendedMotif', and 'recommendedDoodles' for the occasion.",
       "- Return valid JSON matching the requested schema."
     );
     return lines.join("\n");
@@ -297,18 +379,78 @@
     };
   }
 
+  async function generateMovingDoodle(options) {
+    var opts = options || {};
+    var apiKey = String(opts.apiKey || "").trim();
+    if (!apiKey) {
+      throw new Error("Please enter your Gemini API key first.");
+    }
+    var fetchFn = opts.fetchFn || (typeof fetch === "function" ? fetch : null);
+    if (!fetchFn) {
+      throw new Error("Fetch API is unavailable in this environment.");
+    }
+
+    var model = resolveModel(opts.model);
+    var promptText = [
+      "Design a lightweight, decorative Indian wedding/celebration SVG line-art doodle.",
+      "Occasion: " + (opts.occasionLabel || "Celebration"),
+      "Requested motif/subject: " + (opts.idea || "Floral diya & lotus ornament"),
+      "Preferred motion: " + (opts.motion || "float"),
+      "Strict SVG constraints:",
+      "- Root element must be <svg viewBox=\"0 0 80 80\">.",
+      "- Use only currentColor for stroke/fill so it blends with any gold/pastel theme.",
+      "- Keep under 12 clean geometric primitives (<path>, <circle>, <ellipse>, <rect>, <polygon>, <line>, <g>).",
+      "- No <script>, <style>, <image>, <foreignObject>, or event attributes."
+    ].join("\n");
+
+    var res = await fetchFn(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey
+      },
+      body: JSON.stringify({
+        model: model,
+        store: false,
+        system_instruction: "You create minimalist ornamental SVG doodles for Indian invitation cards.",
+        input: promptText,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: DOODLE_SCHEMA
+        }
+      })
+    });
+
+    var payload;
+    try { payload = await res.json(); } catch (e) { payload = null; }
+    if (!res.ok) {
+      var errMsg = (payload && payload.error && payload.error.message) || ("Gemini API request failed (" + res.status + ").");
+      throw new Error(errMsg);
+    }
+
+    return {
+      model: payload && payload.model ? payload.model : model,
+      doodle: parseDoodleResponse(extractOutputText(payload))
+    };
+  }
+
   window.SHUBH_GEMINI = {
     API_URL: API_URL,
     MODELS: MODELS,
     RESPONSE_SCHEMA: RESPONSE_SCHEMA,
+    DOODLE_SCHEMA: DOODLE_SCHEMA,
     getStoredKey: getStoredKey,
     setStoredKey: setStoredKey,
     clearStoredKey: clearStoredKey,
     getStoredModel: getStoredModel,
     setStoredModel: setStoredModel,
     extractOutputText: extractOutputText,
+    sanitizeSvg: sanitizeSvg,
     parseStructuredDraft: parseStructuredDraft,
+    parseDoodleResponse: parseDoodleResponse,
     buildPrompt: buildPrompt,
-    generateInvitationCopy: generateInvitationCopy
+    generateInvitationCopy: generateInvitationCopy,
+    generateMovingDoodle: generateMovingDoodle
   };
 })();

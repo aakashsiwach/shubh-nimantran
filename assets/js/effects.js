@@ -8,19 +8,54 @@ window.InviteEffects = (function () {
   function pick(a) { return a[(Math.random() * a.length) | 0]; }
   var TAU = Math.PI * 2;
 
-  var KINDS = {
-    petals: {
-      count: 22,
-      colors: ["#F28C28", "#F7C548", "#E8552E", "#FF9F43", "#C8323C"],
-      spawn: function (p, w, h, first) { p.x = R(0, w); p.y = first ? R(-h, h) : R(-60, -20); p.s = R(6, 12); p.vy = R(0.5, 1.2); p.vx = R(-0.3, 0.3); p.r = R(0, TAU); p.vr = R(-0.03, 0.03); p.ph = R(0, TAU); },
-      step: function (p) { p.ph += 0.02; p.x += p.vx + Math.sin(p.ph) * 0.6; p.y += p.vy; p.r += p.vr; },
-      dead: function (p, w, h) { return p.y > h + 30; },
+  function makePetalKind(opts) {
+    return {
+      count: opts.count || 24,
+      colors: opts.colors,
+      spawn: function (p, w, h, first) {
+        p.x = R(0, w); p.y = first ? R(-h, h) : R(-60, -20);
+        p.s = R(opts.minSize || 6, opts.maxSize || 12);
+        p.vy = R(opts.minVy || 0.5, opts.maxVy || 1.25);
+        p.vx = R(-0.35, 0.35); p.r = R(0, TAU); p.vr = R(-0.035, 0.035); p.ph = R(0, TAU);
+      },
+      step: function (p) { p.ph += 0.025; p.x += p.vx + Math.sin(p.ph) * (opts.sway || 0.65); p.y += p.vy; p.r += p.vr; },
+      dead: function (p, w, h) { return p.y > h + 32; },
       draw: function (c, p) {
-        c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.fillStyle = p.c;
-        c.beginPath(); c.moveTo(0, -p.s); c.quadraticCurveTo(p.s * 0.8, 0, 0, p.s); c.quadraticCurveTo(-p.s * 0.8, 0, 0, -p.s); c.fill();
+        c.save(); c.translate(p.x, p.y); c.rotate(p.r);
+        c.globalAlpha = opts.alpha || 0.88;
+        c.fillStyle = p.c;
+        if (opts.shape === "rose") {
+          c.beginPath(); c.moveTo(0, -p.s * 0.9);
+          c.bezierCurveTo(p.s * 0.95, -p.s * 0.65, p.s * 0.85, p.s * 0.65, 0, p.s);
+          c.bezierCurveTo(-p.s * 0.85, p.s * 0.65, -p.s * 0.95, -p.s * 0.65, 0, -p.s * 0.9); c.fill();
+        } else if (opts.shape === "lotus") {
+          c.beginPath(); c.moveTo(0, -p.s * 1.2);
+          c.quadraticCurveTo(p.s * 0.72, -p.s * 0.15, 0, p.s);
+          c.quadraticCurveTo(-p.s * 0.72, -p.s * 0.15, 0, -p.s * 1.2); c.fill();
+        } else if (opts.shape === "jasmine") {
+          for (var i = 0; i < 5; i++) {
+            c.rotate(TAU / 5);
+            c.beginPath(); c.ellipse(0, -p.s * 0.48, p.s * 0.24, p.s * 0.52, 0, 0, TAU); c.fill();
+          }
+          c.fillStyle = "#F5D77F"; c.beginPath(); c.arc(0, 0, p.s * 0.2, 0, TAU); c.fill();
+        } else if (opts.shape === "gold") {
+          c.scale(1, Math.cos(p.ph * 1.6));
+          c.fillRect(-p.s * 0.45, -p.s * 0.65, p.s * 0.9, p.s * 1.3);
+        } else {
+          c.beginPath(); c.moveTo(0, -p.s); c.quadraticCurveTo(p.s * 0.8, 0, 0, p.s); c.quadraticCurveTo(-p.s * 0.8, 0, 0, -p.s); c.fill();
+        }
         c.restore();
       }
-    },
+    };
+  }
+
+  var KINDS = {
+    petals: makePetalKind({ count: 22, colors: ["#F28C28", "#F7C548", "#E8552E", "#FF9F43", "#C8323C"] }),
+    rosePetals: makePetalKind({ count: 26, shape: "rose", colors: ["#B81D3B", "#D9385A", "#E86E87", "#F4B4C2", "#9E142D"], minSize: 7, maxSize: 13 }),
+    lotusPetals: makePetalKind({ count: 24, shape: "lotus", colors: ["#F5B7C8", "#E985A6", "#FCE3EA", "#DF6C92", "#F7D9A0"], minSize: 8, maxSize: 14 }),
+    jasminePetals: makePetalKind({ count: 20, shape: "jasmine", colors: ["#FFFDF6", "#F8F2DF", "#FFF7E8", "#EFE6CE"], minSize: 6, maxSize: 10, minVy: 0.45, maxVy: 0.95 }),
+    cherryPetals: makePetalKind({ count: 26, shape: "rose", colors: ["#FADADD", "#F8BBD0", "#FCEEF2", "#F48FB1"], minSize: 6, maxSize: 11, sway: 0.9 }),
+    goldLeaves: makePetalKind({ count: 28, shape: "gold", colors: ["#F5D061", "#D9AE42", "#FFF1A8", "#C8952B"], minSize: 5, maxSize: 10, minVy: 0.65, maxVy: 1.4 }),
     confetti: {
       count: 40,
       colors: ["#FF5A5F", "#FFC93C", "#3EC1D3", "#7BD389", "#B983FF", "#FF8FAB"],

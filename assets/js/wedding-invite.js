@@ -7,6 +7,7 @@
   "use strict";
 
   var INVITE_DATA = {
+    slug: "vivek-tanya-2027",
     monogram: "V T",
     groom: "Vivek",
     bride: "Tanya",
@@ -481,10 +482,36 @@
           feedEl.prepend(note);
         }
 
+        // Persist to Neon DB via /api/wishes when deployed on Vercel (gracefully ignored on static GitHub Pages).
+        if (typeof fetch === "function" && /^https?:$/i.test(location.protocol)) {
+          fetch("/api/wishes", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ inviteSlug: INVITE_DATA.slug || "default", guestName: guestName, message: msgText })
+          }).catch(function () {});
+        }
+
         var waUrl = buildWhatsAppWishUrl(guestName, msgText, INVITE_DATA);
         window.open(waUrl, "_blank", "noopener,noreferrer");
         wishesForm.reset();
       });
+
+      // Load existing wishes from Neon DB when available on Vercel.
+      if (typeof fetch === "function" && /^https?:$/i.test(location.protocol)) {
+        fetch("/api/wishes?slug=" + encodeURIComponent(INVITE_DATA.slug || "default"))
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            var feedEl = $("#wishes-feed");
+            if (!feedEl || !data || !Array.isArray(data.wishes)) return;
+            data.wishes.forEach(function (w) {
+              var note = document.createElement("div");
+              note.className = "wish-note";
+              note.innerHTML = '<p class="wish-note-msg">"' + esc(w.message) + '"</p><p class="wish-note-by">' + esc(w.guest_name) + "</p>";
+              feedEl.appendChild(note);
+            });
+          })
+          .catch(function () {});
+      }
     }
 
     var albumInput = $("#album-file-input");

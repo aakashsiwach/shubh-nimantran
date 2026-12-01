@@ -236,10 +236,13 @@
       { k: "lang", label: "Language", type: "select", opts: ["English", "हिन्दी (Hindi)"], help: "Language of the fixed text (countdown, venue, calendar and buttons). Guests can switch with one tap." },
       { k: "bg", label: "Background", type: "select", opts: ["Keep theme", "Light cream & gold", "Rich (dark)"], help: "Light = a cream/ivory Canva-style look." },
       { k: "emblem", label: "Symbol (shown when there's no cover photo)", type: "select", opts: ["Keep theme", "Ganesha", "Om (ॐ)", "Diya", "Ring", "Kalash", "Heart", "Star"] },
+      { k: "motif", label: "Divine / Sacred theme", type: "select", opts: ["Keep theme", "None", "Radha Krishna (Vrindavan)", "Shiv Parvati (Kailash)", "Radha Rani (Lotus)", "Sita Ram (Ayodhya)", "Shri Ganesh (Mangal)", "Maa Lakshmi (Deepotsav)", "Maa Saraswati (Vandana)"], help: "Animated devotional backdrop and mantra." },
+      { k: "effectsPick", label: "Petals & falling effects", type: "select", opts: ["Keep theme", "Marigold petals", "Rose petals", "Lotus petals", "Mogra / Jasmine petals", "Cherry blossom petals", "Gold leaf (Shagun)", "Peacock feathers", "Sacred embers", "Sparkles", "Confetti", "None"], help: "Choose what drifts across the invitation." },
+      { k: "doodles", label: "Moving doodles", type: "select", opts: ["None", "Celestial stars & moon", "Floral vines", "Dancing peacocks", "Temple bells & diyas", "Floating lotus"], help: "Animated decorative line-art floating around the hero." },
       { k: "arch", label: "Arch frame", type: "select", opts: ["No arch", "Temple arch"], help: "A decorative mehrab arch framing the opening." },
       { k: "florals", label: "Floral corners", type: "select", opts: ["No florals", "Floral corners"], help: "Rose & leaf clusters in the corners." },
       { k: "entrance", label: "Entry animation", type: "select", opts: ["Keep theme", "Rise up", "Zoom in", "Fade in", "Slide in", "Flip in", "Drop in", "Soft blur", "Pop", "Pan in", "Tilt in"], help: "How the invitation (and each section on scroll) animates in." },
-      { k: "gateAnim", label: "Opening style", type: "select", opts: ["Keep theme", "Doli (palanquin)", "Doors", "Curtain lift", "Unfold", "Fade", "Zoom"], help: "How the opening screen reveals the invitation." },
+      { k: "gateAnim", label: "Opening style", type: "select", opts: ["Keep theme", "Royal Palace Gate", "Bhagwan Darshan Entry", "Royal Scroll Unroll", "Lotus Bloom Reveal", "Doli (palanquin)", "Doors", "Curtain lift", "Unfold", "Fade", "Zoom"], help: "How the opening screen reveals the invitation." },
       { k: "bgfx", label: "Background motion", type: "select", opts: ["On", "Off"], help: "Subtle drifting glow behind the opening." },
       { k: "density", label: "Page length", type: "select", opts: ["Compact (less scrolling)", "Standard (more spacing)"], help: "Compact is the default — tighter spacing so guests scroll less." },
       { k: "map", label: "Map link", type: "select", opts: ["Show map link", "Hide map link"], help: "A tappable link that opens the venue in Google Maps (uses the Maps link you paste above, or the address)." }
@@ -322,7 +325,28 @@
         if (!has(val)) return;
         if (f.k === "lang") { cfg.lang = /hind|हिन/i.test(val) ? "hi" : "en"; return; }
         if (f.k === "entrance") { var en = { "Rise up": "rise", "Zoom in": "zoom", "Fade in": "fade", "Slide in": "slide", "Flip in": "flip", "Drop in": "drop", "Soft blur": "blur", "Pop": "pop", "Pan in": "pan", "Tilt in": "tilt" }[val]; if (en) cfg.entrance = en; return; }
-        if (f.k === "gateAnim") { var ga = { "Doli (palanquin)": "doli", "Doors": "doors", "Curtain lift": "curtain", "Unfold": "unfold", "Fade": "fade", "Zoom": "zoom" }[val]; if (ga) cfg._gateAnim = ga; return; }
+        if (f.k === "gateAnim") { var ga = { "Royal Palace Gate": "royal-gate", "Bhagwan Darshan Entry": "bhagwan", "Royal Scroll Unroll": "scroll", "Lotus Bloom Reveal": "lotus-bloom", "Doli (palanquin)": "doli", "Doors": "doors", "Curtain lift": "curtain", "Unfold": "unfold", "Fade": "fade", "Zoom": "zoom" }[val]; if (ga) cfg._gateAnim = ga; return; }
+        if (f.k === "motif") {
+          if (val === "None") { delete cfg.motif; cfg._explicitMotif = false; }
+          else {
+            var mo = { "Radha Krishna (Vrindavan)": "krishna", "Shiv Parvati (Kailash)": "shiv", "Radha Rani (Lotus)": "radha", "Sita Ram (Ayodhya)": "ram-sita", "Shri Ganesh (Mangal)": "ganesh", "Maa Lakshmi (Deepotsav)": "lakshmi", "Maa Saraswati (Vandana)": "saraswati" }[val];
+            if (mo) { cfg.motif = mo; cfg._explicitMotif = true; }
+          }
+          return;
+        }
+        if (f.k === "effectsPick") {
+          if (val === "None") { cfg.effects = []; }
+          else {
+            var ef = { "Marigold petals": "petals", "Rose petals": "rosePetals", "Lotus petals": "lotusPetals", "Mogra / Jasmine petals": "jasminePetals", "Cherry blossom petals": "cherryPetals", "Gold leaf (Shagun)": "goldLeaves", "Peacock feathers": "feathers", "Sacred embers": "embers", "Sparkles": "sparkles", "Confetti": "confetti" }[val];
+            if (ef) cfg.effects = [ef];
+          }
+          return;
+        }
+        if (f.k === "doodles") {
+          var dd = { "Celestial stars & moon": "celestial", "Floral vines": "floral-vine", "Dancing peacocks": "peacock-dance", "Temple bells & diyas": "temple-bells", "Floating lotus": "floating-lotus" }[val];
+          if (dd) cfg.doodles = dd;
+          return;
+        }
         if (f.k === "bgfx") { if (/off/i.test(val)) cfg.bgfx = "off"; return; }
         if (f.k === "density") { cfg.density = /comfort|standard/i.test(val) ? "comfortable" : "compact"; return; }
         if (f.k === "map") { if (/hide/i.test(val)) cfg.map = "none"; return; }
@@ -358,7 +382,9 @@
     delete cfg._arch; delete cfg._florals;
     // "Rich (dark)" chosen on a light template → fall back to a dark palette.
     if (cfg._darkBg) { if (cfg.palette === "ivory" || cfg.palette === "pearl" || cfg.palette === "redcream") cfg.palette = "maroon"; delete cfg._darkBg; }
-    if (cfg.palette === "ivory") delete cfg.motif;
+    if (cfg.palette === "ivory" && !cfg._explicitMotif) delete cfg.motif;
+    delete cfg._explicitMotif;
+    if (d.customDoodle && d.customDoodle.svg) cfg.customDoodle = d.customDoodle;
 
     // Invitations made here carry their data in the link, not in folders.
     // Tell the renderer not to hunt the photos/ and music/ folders (avoids 404s).
@@ -811,6 +837,27 @@
     { key: "compliments", dataKey: "compliments", label: "With compliments", multi: false }
   ];
 
+  var GEMINI_GATE_LABELS = {
+    "royal-gate": "Royal Palace Gate", "bhagwan": "Bhagwan Darshan Entry", "scroll": "Royal Scroll Unroll",
+    "lotus-bloom": "Lotus Bloom Reveal", "doli": "Doli (palanquin)", "doors": "Doors",
+    "curtain": "Curtain lift", "unfold": "Unfold", "fade": "Fade", "zoom": "Zoom"
+  };
+  var GEMINI_EFFECT_LABELS = {
+    "petals": "Marigold petals", "rosePetals": "Rose petals", "lotusPetals": "Lotus petals",
+    "jasminePetals": "Mogra / Jasmine petals", "cherryPetals": "Cherry blossom petals",
+    "goldLeaves": "Gold leaf (Shagun)", "feathers": "Peacock feathers",
+    "embers": "Sacred embers", "sparkles": "Sparkles", "confetti": "Confetti"
+  };
+  var GEMINI_MOTIF_LABELS = {
+    "krishna": "Radha Krishna (Vrindavan)", "shiv": "Shiv Parvati (Kailash)", "radha": "Radha Rani (Lotus)",
+    "ram-sita": "Sita Ram (Ayodhya)", "ganesh": "Shri Ganesh (Mangal)",
+    "lakshmi": "Maa Lakshmi (Deepotsav)", "saraswati": "Maa Saraswati (Vandana)"
+  };
+  var GEMINI_DOODLE_LABELS = {
+    "celestial": "Celestial stars & moon", "floral-vine": "Floral vines",
+    "peacock-dance": "Dancing peacocks", "temple-bells": "Temple bells & diyas", "floating-lotus": "Floating lotus"
+  };
+
   function openGeminiAssistant(card) {
     var api = window.SHUBH_GEMINI;
     if (!api) { toast("Gemini assistant is unavailable."); return; }
@@ -869,11 +916,27 @@
             '<textarea id="ai-notes" rows="2" placeholder="e.g. Mention grandparents\' blessings, traditional Rajasthani touch, or vegetarian dinner..."></textarea>' +
           "</label>" +
           '<div class="ai-actions">' +
-            '<button class="btn solid" id="ai-generate" type="button">✨ Generate draft</button>' +
+            '<button class="btn solid" id="ai-generate" type="button">✨ Generate draft &amp; animations</button>' +
             '<span class="muted sm" id="ai-status" role="status" aria-live="polite"></span>' +
           "</div>" +
           '<p class="form-err" id="ai-err" role="alert"></p>' +
           '<div id="ai-result" class="ai-result" hidden></div>' +
+          '<details class="ai-doodle-box"' + (card.data && card.data.customDoodle ? " open" : "") + ">" +
+            '<summary>✨ Moving SVG Doodle Studio (Gemini)</summary>' +
+            '<div class="ai-doodle-inner">' +
+              '<p class="muted sm">Describe a custom moving doodle (e.g. "peacock feather and bansuri", "smiling diya and lotus", "royal kalash") and Gemini will draw a lightweight animated SVG overlay.</p>' +
+              '<div class="ai-grid">' +
+                '<label class="fld"><span class="fld-l">Doodle idea</span><input id="ai-doodle-idea" type="text" placeholder="e.g. Peacock feather &amp; lotus"></label>' +
+                '<label class="fld"><span class="fld-l">Motion</span><select id="ai-doodle-motion"><option value="float">Gentle float</option><option value="sway">Pendulum sway</option><option value="orbit">Soft orbit</option><option value="twinkle">Starlight twinkle</option><option value="bloom">Lotus bloom</option></select></label>' +
+              "</div>" +
+              '<div class="ai-actions">' +
+                '<button class="btn sm solid" id="ai-doodle-btn" type="button">✨ Generate moving doodle</button>' +
+                (card.data && card.data.customDoodle ? '<button class="btn sm ghost" id="ai-doodle-clear" type="button">Remove custom doodle</button>' : "") +
+                '<span class="muted sm" id="ai-doodle-status" role="status" aria-live="polite"></span>' +
+              "</div>" +
+              '<div id="ai-doodle-preview" class="ai-doodle-preview"' + (card.data && card.data.customDoodle ? "" : " hidden") + "></div>" +
+            "</div>" +
+          "</details>" +
         "</div>"
       );
       body.appendChild(ui);
@@ -928,6 +991,26 @@
         });
 
         resBox.appendChild(list);
+
+        var animSuggestions = [];
+        if (draft.recommendedGate && GEMINI_GATE_LABELS[draft.recommendedGate]) {
+          animSuggestions.push({ k: "gateAnim", label: "Opening gate", val: GEMINI_GATE_LABELS[draft.recommendedGate] });
+        }
+        if (draft.recommendedEffects && GEMINI_EFFECT_LABELS[draft.recommendedEffects]) {
+          animSuggestions.push({ k: "effectsPick", label: "Petals / falling effect", val: GEMINI_EFFECT_LABELS[draft.recommendedEffects] });
+        }
+        if (draft.recommendedMotif && GEMINI_MOTIF_LABELS[draft.recommendedMotif]) {
+          animSuggestions.push({ k: "motif", label: "Divine theme", val: GEMINI_MOTIF_LABELS[draft.recommendedMotif] });
+        }
+        if (draft.recommendedDoodles && GEMINI_DOODLE_LABELS[draft.recommendedDoodles]) {
+          animSuggestions.push({ k: "doodles", label: "Moving doodles", val: GEMINI_DOODLE_LABELS[draft.recommendedDoodles] });
+        }
+        if (animSuggestions.length) {
+          var animWrap = el('<div class="ai-field"><label class="ai-field-top"><input type="checkbox" id="ai-apply-anims" checked><span>Apply recommended animations &amp; theme</span></label><p class="muted sm" style="margin:0">' +
+            animSuggestions.map(function (s) { return esc(s.label + ": " + s.val); }).join(" · ") + "</p></div>");
+          resBox.appendChild(animWrap);
+        }
+
         var applyBar = el(
           '<div class="ai-apply-bar">' +
             '<button class="btn solid" id="ai-apply" type="button">Apply selected fields</button>' +
@@ -945,11 +1028,79 @@
               applied++;
             }
           });
+          var applyAnims = $("#ai-apply-anims", resBox);
+          if (applyAnims && applyAnims.checked) {
+            animSuggestions.forEach(function (s) { card.data[s.k] = s.val; applied++; });
+          }
           if (selectedLang === "हिन्दी (Hindi)") card.data.lang = "हिन्दी (Hindi)";
           else if (selectedLang === "English") card.data.lang = "English";
           if (!applied) { toast("Select at least one field to apply."); return; }
           save(); renderForm(); refreshPreview(); close();
-          toast("Gemini wording applied (" + applied + " fields)");
+          toast("Gemini wording & animations applied");
+        });
+      }
+
+      function showDoodlePreview(doodle) {
+        var box = $("#ai-doodle-preview", ui);
+        if (!box || !doodle || !doodle.svg) return;
+        box.hidden = false;
+        box.innerHTML =
+          '<div class="ai-doodle-stage mode-' + esc(doodle.motion || "float") + '">' + doodle.svg + "</div>" +
+          '<div><strong>' + esc(doodle.title || "Custom Doodle") + '</strong><p class="muted sm" style="margin:2px 0 8px">Motion: ' + esc(doodle.motion || "float") + "</p>" +
+          '<button class="btn sm solid" id="ai-doodle-use" type="button">Attach to invitation</button></div>';
+        $("#ai-doodle-use", box).addEventListener("click", function () {
+          card.data.customDoodle = doodle;
+          save(); refreshPreview();
+          toast("Custom moving doodle attached");
+        });
+      }
+      if (card.data && card.data.customDoodle) showDoodlePreview(card.data.customDoodle);
+
+      var clearDoodleBtn = $("#ai-doodle-clear", ui);
+      if (clearDoodleBtn) {
+        clearDoodleBtn.addEventListener("click", function () {
+          delete card.data.customDoodle;
+          save(); refreshPreview();
+          var box = $("#ai-doodle-preview", ui);
+          if (box) { box.hidden = true; box.innerHTML = ""; }
+          toast("Custom doodle removed");
+        });
+      }
+
+      var doodleBtn = $("#ai-doodle-btn", ui);
+      if (doodleBtn) {
+        doodleBtn.addEventListener("click", async function () {
+          errEl.textContent = "";
+          syncKeyStorage();
+          var apiKey = keyIn.value.trim();
+          if (!apiKey) {
+            errEl.textContent = "Enter your Gemini API key above to generate a moving doodle.";
+            var det = $(".ai-key-box", ui);
+            if (det) det.open = true;
+            keyIn.focus();
+            return;
+          }
+          var dStatus = $("#ai-doodle-status", ui);
+          doodleBtn.disabled = true;
+          doodleBtn.textContent = "Drawing…";
+          if (dStatus) dStatus.textContent = "Calling " + modelSel.value + "…";
+          try {
+            var res = await api.generateMovingDoodle({
+              apiKey: apiKey,
+              model: modelSel.value,
+              occasionLabel: sub.label,
+              idea: ($("#ai-doodle-idea", ui).value || "").trim(),
+              motion: $("#ai-doodle-motion", ui).value
+            });
+            if (dStatus) dStatus.textContent = "Ready · " + res.model;
+            showDoodlePreview(res.doodle);
+          } catch (err) {
+            errEl.textContent = err && err.message ? err.message : "Could not generate doodle.";
+            if (dStatus) dStatus.textContent = "";
+          } finally {
+            doodleBtn.disabled = false;
+            doodleBtn.textContent = "✨ Generate moving doodle";
+          }
         });
       }
 

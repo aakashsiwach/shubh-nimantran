@@ -444,6 +444,73 @@ code { background: rgba(0,0,0,.08); padding: 2px 6px; border-radius: 6px; font-s
 @keyframes doliSway { 0%, 100% { transform: rotate(-2.4deg) translateY(0); } 50% { transform: rotate(2.4deg) translateY(-5px); } }
 .gate-doli.open { opacity: 0; pointer-events: none; }
 .gate-doli.open .doli { animation: none; transition: transform 1.3s cubic-bezier(.6,0,.4,1), opacity 1.3s; transform: translateY(-130vh) rotate(6deg); opacity: .3; }
+
+/* royal-gate: palace jharokha arch & ornate parting brass doors */
+.gate-royal-gate { perspective: 1600px; }
+.gate-royal-gate .door {
+  background-image:
+    repeating-linear-gradient(45deg, rgba(217,174,95,.1) 0 10px, transparent 10px 20px),
+    radial-gradient(ellipse at 50% 45%, var(--glow) 0%, var(--bg-deep) 85%);
+  box-shadow: inset 0 0 0 12px var(--bg-deep), inset 0 0 0 16px var(--accent), inset 0 0 36px rgba(0,0,0,.55);
+  transition: transform 1.6s cubic-bezier(.65, 0, .25, 1);
+}
+.gate-royal-gate.open .door.l { transform: rotateY(108deg) translateX(-18%); transform-origin: left center; }
+.gate-royal-gate.open .door.r { transform: rotateY(-108deg) translateX(18%); transform-origin: right center; }
+.royal-arch {
+  position: absolute; top: 4%; left: 50%; transform: translateX(-50%);
+  width: min(460px, 92vw); z-index: 3; pointer-events: none;
+  filter: drop-shadow(0 6px 18px rgba(0,0,0,.45));
+  transition: transform 1.2s ease, opacity 1s ease;
+}
+.gate-royal-gate.open .royal-arch { transform: translate(-50%, -60px) scale(1.08); opacity: 0; }
+
+/* bhagwan: sacred darshan sanctuary glow & parting temple doors */
+.gate-bhagwan {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 224, 130, 0.25) 0%, var(--bg) 52%, var(--bg-deep) 100%);
+}
+.gate-bhagwan .door {
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(246, 223, 160, .14) 0 2px, transparent 3px),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-deep) 100%);
+  box-shadow: inset 0 0 0 10px var(--bg-deep), inset 0 0 0 14px var(--accent), inset 0 0 40px rgba(246, 200, 90, .2);
+}
+.bhagwan-aura {
+  position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: flex-start; padding-top: 5vh; pointer-events: none;
+}
+.bhagwan-halo {
+  width: min(320px, 76vw); height: min(320px, 76vw); border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 226, 138, .38) 0%, rgba(217, 174, 95, .12) 48%, transparent 72%);
+  animation: glow 3.6s ease-in-out infinite;
+}
+.bhagwan-mantra {
+  position: relative; z-index: 3; margin-top: -280px;
+  font-family: var(--deva); font-size: clamp(16px, 3vw, 22px); letter-spacing: .16em;
+  color: var(--accent-soft); text-shadow: 0 2px 16px rgba(0,0,0,.6);
+}
+.gate-bhagwan.open .bhagwan-aura { opacity: 0; transition: opacity 1s ease; }
+
+/* scroll: parchment unroll reveal */
+.gate-scroll { background: radial-gradient(ellipse at 50% 40%, var(--glow) 0%, var(--bg-deep) 100%); }
+.gate-scroll .door { display: none; }
+.gate-scroll .gate-card {
+  border-radius: 8px; border-top: 12px solid var(--accent); border-bottom: 12px solid var(--accent);
+  transition: transform 1s cubic-bezier(.22, 1, .36, 1), opacity .8s ease;
+}
+.gate-scroll.open .gate-card { transform: scaleY(0.08); opacity: 0; }
+.gate-scroll.open { opacity: 0; pointer-events: none; }
+
+/* lotus-bloom: blooming petals reveal */
+.gate-lotus-bloom { background: radial-gradient(ellipse at 50% 42%, var(--glow) 0%, var(--bg) 48%, var(--bg-deep) 100%); }
+.gate-lotus-bloom .door { display: none; }
+.lotus-gate-art {
+  position: absolute; top: 8%; left: 50%; transform: translateX(-50%);
+  width: min(260px, 68vw); z-index: 1; pointer-events: none;
+  transition: transform 1.2s ease, opacity 1s ease;
+}
+.lotus-gate-art svg { width: 100%; fill: rgba(238,155,185,.18); stroke: var(--accent); stroke-width: 2; }
+.gate-lotus-bloom.open .lotus-gate-art { transform: translateX(-50%) scale(1.65); opacity: 0; }
+.gate-lotus-bloom.open { opacity: 0; pointer-events: none; }
 .gate-card {
   position: relative; z-index: 2; max-width: 520px; width: 100%; text-align: center;
   padding: 34px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px;
@@ -546,6 +613,7 @@ code { background: rgba(0,0,0,.08); padding: 2px 6px; border-radius: 6px; font-s
 .motif-page-shiv .hero { background-image: radial-gradient(ellipse at 50% 42%, #334B75 0%, #17233F 48%, #090F20 100%); }
 .motif-page-ram-sita .hero { background-image: radial-gradient(ellipse at 50% 42%, #9B4A20 0%, #5A1F12 50%, #260D0A 100%); }
 .motif-page-lakshmi .hero, .motif-page-saraswati .hero { background-image: radial-gradient(ellipse at 50% 42%, #82602B 0%, #433018 50%, #1C140D 100%); }
+.motif-page-ganesh .hero { background-image: radial-gradient(ellipse at 50% 42%, #8F2C1E 0%, #4C1310 50%, #230706 100%); }
 .motif-page-krishna .divine-motif { animation-duration: 8s; }
 .motif-page-krishna .divine-motif .feather-eye { animation: featherPulse 3.6s ease-in-out infinite; transform-origin: center; }
 .motif-page-krishna .divine-motif .flute { animation: fluteGlow 2.8s ease-in-out infinite alternate; }
@@ -572,3 +640,33 @@ code { background: rgba(0,0,0,.08); padding: 2px 6px; border-radius: 6px; font-s
 .lotus-decor span:nth-child(3) { animation-delay: -4s; }
 .lotus-decor svg { width: 100%; fill: rgba(238,155,185,.12); stroke: var(--accent); stroke-width: 1.5; filter: drop-shadow(0 0 8px var(--glow)); }
 @keyframes lotusDrift { 0%,100% { translate: 0 0; rotate: -2deg; } 50% { translate: 0 -10px; rotate: 2deg; } }
+
+/* ---------------- MOVING DOODLES (PRESET + GEMINI SVG) ---------------- */
+.moving-doodles {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden;
+  color: var(--accent-soft);
+}
+.doodle-item {
+  position: absolute; width: clamp(46px, 9vw, 76px); height: clamp(46px, 9vw, 76px);
+  opacity: .55; filter: drop-shadow(0 0 10px var(--glow));
+}
+.doodle-item svg { width: 100%; height: 100%; overflow: visible; }
+.doodle-item.d-1 { top: 14%; left: 7%; }
+.doodle-item.d-2 { top: 20%; right: 8%; animation-delay: -1.4s; }
+.doodle-item.d-3 { bottom: 20%; left: 9%; animation-delay: -2.8s; }
+.doodle-item.d-4 { bottom: 16%; right: 8%; animation-delay: -3.9s; }
+
+.doodle-mode-float .doodle-item { animation: doodleFloat 6s ease-in-out infinite; }
+.doodle-mode-sway .doodle-item { animation: doodleSway 5.5s ease-in-out infinite; transform-origin: top center; }
+.doodle-mode-orbit .doodle-item { animation: doodleOrbit 9s linear infinite; }
+.doodle-mode-twinkle .doodle-item { animation: doodleTwinkle 3.8s ease-in-out infinite; }
+.doodle-mode-bloom .doodle-item { animation: doodleBloom 5s ease-in-out infinite alternate; }
+
+@keyframes doodleFloat { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-16px) rotate(4deg); } }
+@keyframes doodleSway { 0%,100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+@keyframes doodleOrbit { 0% { transform: rotate(0deg) translateX(10px) rotate(0deg); } 100% { transform: rotate(360deg) translateX(10px) rotate(-360deg); } }
+@keyframes doodleTwinkle { 0%,100% { opacity: .28; transform: scale(.86); } 50% { opacity: .88; transform: scale(1.12); } }
+@keyframes doodleBloom { from { opacity: .42; transform: scale(.88) rotate(-4deg); } to { opacity: .85; transform: scale(1.08) rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .moving-doodles, .moving-doodles * { animation: none !important; }
+}

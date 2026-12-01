@@ -17,7 +17,7 @@ function filesUnder(dir) {
 }
 
 test("all project JavaScript files parse", () => {
-  const files = ["config.js", ...filesUnder("assets/js"), ...filesUnder("examples")];
+  const files = ["config.js", ...filesUnder("assets/js"), ...filesUnder("examples"), ...filesUnder("api")];
   for (const file of files) {
     const result = spawnSync(process.execPath, ["--check", path.join(root, file)], { encoding: "utf8" });
     assert.equal(result.status, 0, `${file} failed syntax check:\n${result.stderr}`);
@@ -243,7 +243,11 @@ test("builder loads Gemini assistant and calls v1/interactions with structured o
     invitationMessage: "We joyfully invite you to celebrate with us.",
     invitationAfter: "Dinner to follow",
     footer: "Your blessings are our greatest gift",
-    compliments: "Sharma & Mehta Families"
+    compliments: "Sharma & Mehta Families",
+    recommendedGate: "royal-gate",
+    recommendedEffects: "rosePetals",
+    recommendedMotif: "krishna",
+    recommendedDoodles: "floating-lotus"
   };
 
   const result = await gemini.generateInvitationCopy({
@@ -326,4 +330,112 @@ test("wedding-invite page includes all 8 sections, empty artwork frames, petals,
   assert.match(decodeURIComponent(waUrl), /Riya/);
   assert.match(decodeURIComponent(waUrl), /Congratulations Vivek & Tanya!/);
   assert.match(read("assets/js/wedding-invite.js"), /launchPetals\(7000\)/);
+});
+
+test("effects, gates, divine motifs, moving doodles, and Gemini SVG sanitizer work", async () => {
+  const fxCtx = { window: {} };
+  vm.runInNewContext(read("assets/js/effects.js"), fxCtx, { filename: "effects.js" });
+  const kinds = Array.from(fxCtx.window.InviteEffects.kinds);
+  for (const expected of ["petals", "rosePetals", "lotusPetals", "jasminePetals", "cherryPetals", "goldLeaves", "feathers", "embers"]) {
+    assert.ok(kinds.includes(expected), `Missing effect kind: ${expected}`);
+  }
+
+  const appSrc = read("assets/js/app.js");
+  const styleSrc = read("assets/css/style.css");
+  for (const gate of ["royal-gate", "bhagwan", "scroll", "lotus-bloom", "doli", "doors", "curtain", "unfold"]) {
+    assert.ok(appSrc.includes(gate), `Missing gate in app.js: ${gate}`);
+  }
+  assert.match(styleSrc, /\.gate-royal-gate/);
+  assert.match(styleSrc, /\.gate-bhagwan/);
+  assert.match(styleSrc, /\.moving-doodles/);
+  assert.match(appSrc, /name === "ganesh"/);
+
+  const builderSrc = read("assets/js/builder.js");
+  for (const key of ["motif", "effectsPick", "doodles", "Royal Palace Gate", "Bhagwan Darshan Entry", "Rose petals", "Lotus petals"]) {
+    assert.ok(builderSrc.includes(key), `Missing builder option: ${key}`);
+  }
+
+  const gCtx = { window: {}, URLSearchParams };
+  vm.runInNewContext(read("assets/js/gemini-assistant.js"), gCtx, { filename: "gemini-assistant.js" });
+  const gemini = gCtx.window.SHUBH_GEMINI;
+  const cleaned = gemini.sanitizeSvg('<svg viewBox="0 0 80 80" onclick="alert(1)"><script>evil()</script><circle cx="40" cy="40" r="10"/></svg>');
+  assert.doesNotMatch(cleaned, /script|onclick|alert/i);
+  assert.match(cleaned, /<circle cx="40" cy="40" r="10"\/>/);
+
+  const doodleRes = await gemini.generateMovingDoodle({
+    apiKey: "AIzaFakeKey",
+    idea: "Lotus & diya",
+    motion: "bloom",
+    fetchFn: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        model: "gemini-4-hydrogen",
+        steps: [{
+          type: "model_output",
+          content: [{
+            type: "text",
+            text: JSON.stringify({
+              title: "Golden Lotus",
+              motion: "bloom",
+              svg: '<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="18" fill="none" stroke="currentColor"/></svg>'
+            })
+          }]
+        }]
+      })
+    })
+  });
+  assert.equal(doodleRes.doodle.motion, "bloom");
+  assert.match(doodleRes.doodle.svg, /<svg viewBox="0 0 80 80">/);
+});
+
+test("Vercel config, Neon schema, and serverless API endpoints behave cleanly", async () => {
+  const vercelCfg = JSON.parse(read("vercel.json"));
+  assert.ok(Array.isArray(vercelCfg.headers));
+  assert.match(read("db/schema.sql"), /CREATE TABLE IF NOT EXISTS invitations/);
+  assert.match(read("db/schema.sql"), /CREATE TABLE IF NOT EXISTS guest_wishes/);
+
+  const neonMod = require("../api/_neon");
+  assert.equal(
+    neonMod.resolveNeonSqlEndpoint("postgres://user:pass@ep-cool-rain-1234.us-east-2.aws.neon.tech/neondb?sslmode=require"),
+    "https://ep-cool-rain-1234.us-east-2.aws.neon.tech/sql"
+  );
+
+  let sentUrl = "";
+  let sentBody = null;
+  const qRes = await neonMod.queryNeon("SELECT 1", ["a"], {
+    connectionString: "postgres://u:p@db.example.neon.tech/neondb",
+    fetchFn: async (url, init) => {
+      sentUrl = url;
+      sentBody = JSON.parse(init.body);
+      return { ok: true, status: 200, json: async () => ({ rows: [{ ok: 1 }] }) };
+    }
+  });
+  assert.equal(sentUrl, "https://db.example.neon.tech/sql");
+  assert.deepEqual(sentBody, { query: "SELECT 1", params: ["a"] });
+  assert.deepEqual(qRes.rows, [{ ok: 1 }]);
+
+  function mockRes() {
+    return {
+      statusCode: 0,
+      payload: null,
+      status(code) { this.statusCode = code; return this; },
+      json(obj) { this.payload = obj; return this; }
+    };
+  }
+
+  const prevDb = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  try {
+    const hRes = mockRes();
+    require("../api/health")({ method: "GET" }, hRes);
+    assert.equal(hRes.statusCode, 200);
+    assert.equal(hRes.payload.neonConfigured, false);
+
+    const wRes = mockRes();
+    await require("../api/wishes")({ method: "GET", query: {} }, wRes);
+    assert.equal(wRes.statusCode, 503);
+  } finally {
+    if (prevDb !== undefined) process.env.DATABASE_URL = prevDb;
+  }
 });

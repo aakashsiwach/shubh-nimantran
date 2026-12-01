@@ -1,0 +1,62 @@
+"use strict";
+
+var neon = require("./_neon");
+
+function parseBody(req) {
+  if (!req || req.body == null) return {};
+  if (typeof req.body === "string") {
+    try { return JSON.parse(req.body); } catch (e) { return {}; }
+  }
+  return req.body;
+}
+
+function cleanSlug(raw) {
+  return String(raw || "").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+}
+
+module.exports = async function handler(req, res) {
+  if (!process.env.DATABASE_URL) {
+    res.status(503).json({
+      error: "Neon DATABASE_URL is not configured yet. Add DATABASE_URL in Vercel Environment Variables and run db/schema.sql."
+    });
+    return;
+  }
+
+  try {
+    if (req.method === "GET") {
+      var slug = cleanSlug((req.query && req.query.slug) || "");
+      if (!slug) { res.status(400).json({ error: "Missing ?slug= parameter." }); return; }
+      var found = await neon.queryNeon(
+        "SELECT id, slug, title, config, created_at, updated_at FROM invitations WHERE slug = $1 LIMIT 1",
+        [slug]
+      );
+      var row = found.rows && found.rows[0];
+      if (!row) { res.status(404).json({ error: "Invitation not found." }); return; }
+      res.status(200).json({ invitation: row });
+      return;
+    }
+
+    if (req.method === "POST") {
+      var body = parseBody(req);
+      var postSlug = cleanSlug(body.slug || body.title);
+      if (!postSlug || !body.config || typeof body.config !== "object") {
+        res.status(400).json({ error: "Provide valid slug and config object." });
+        return;
+      }
+      var id = String(body.id || postSlug).slice(0, 80);
+      var title = String(body.title || postSlug).slice(0, 140);
+      var saved = await neon.queryNeon(
+        "INSERT INTO invitations (id, slug, title, config) VALUES ($1, $2, $3, $4::jsonb) " +
+        "ON CONFLICT (slug) DO UPDATE SET title = EXCLUDED.title, config = EXCLUDED.config, updated_at = NOW() " +
+        "RETURNING id, slug, title, updated_at",
+        [id, postSlug, title, JSON.stringify(body.config)]
+      );
+      res.status(200).json({ ok: true, invitation: (saved.rows && saved.rows[0]) || { id: id, slug: postSlug, title: title } });
+      return;
+    }
+
+    res.status(405).json({ error: "Method not allowed." });
+  } catch (err) {
+    res.status(500).json({ error: err && err.message ? err.message : "Database error." });
+  }
+};
