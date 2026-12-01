@@ -939,7 +939,7 @@
     if (!card) return;
     var cfg = buildConfig(card);
     var defaultSlug = (card.name || cfg.heading || "invite").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") + "-" + card.id.slice(-4);
-    modal("Save short cloud link", function (body) {
+    modal("Save short cloud link", function (body, close) {
       var isExisting = Boolean(card.cloudSaved && card.slug && card.editToken);
       var form = el(
         '<form class="ai-box">' +
@@ -951,10 +951,14 @@
             '<input id="short-token-in" type="password" autocomplete="off" placeholder="Optional unless updating from another device" value="' + esc(card.editToken || "") + '">' +
           "</label>" +
           '<p class="form-err" id="short-err"></p>' +
-          '<div class="ai-apply-bar"><button class="btn solid" id="short-go" type="submit">' + (isExisting ? "Update &amp; copy link" : "Save &amp; copy link") + "</button></div>" +
+          '<div class="ai-apply-bar" style="gap:8px;flex-wrap:wrap">' +
+            '<button class="btn ghost sm" id="short-unpub" type="button"' + (isExisting ? "" : " hidden") + ">Unpublish link</button>" +
+            '<button class="btn solid" id="short-go" type="submit">' + (isExisting ? "Update &amp; copy link" : "Save &amp; copy link") + "</button>" +
+          "</div>" +
         "</form>"
       );
       body.appendChild(form);
+      var unpubBtn = $("#short-unpub", form);
       form.addEventListener("submit", async function (e) {
         e.preventDefault();
         var slug = $("#short-slug", form).value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
@@ -983,6 +987,7 @@
           card.cloudSaved = true;
           save();
           syncCloudButtons();
+          if (unpubBtn && card.editToken) unpubBtn.hidden = false;
           var base = location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "invite.html");
           var shortUrl = base + "?slug=" + encodeURIComponent(card.slug);
           copyLink(shortUrl);
@@ -998,6 +1003,34 @@
           btn.disabled = false; btn.textContent = (card.cloudSaved && card.slug) ? "Update & copy link" : "Save & copy link";
         }
       });
+      if (unpubBtn) {
+        unpubBtn.addEventListener("click", async function () {
+          var slug = ($("#short-slug", form).value || card.slug || "").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+          var activeToken = ($("#short-token-in", form).value || card.editToken || "").trim();
+          var err = $("#short-err", form);
+          if (!slug || !activeToken) { err.textContent = "Slug and Host recovery key are required to unpublish."; return; }
+          err.textContent = ""; unpubBtn.disabled = true; unpubBtn.textContent = "Unpublishing…";
+          try {
+            var res = await fetch("/api/invitations?slug=" + encodeURIComponent(slug), {
+              method: "DELETE",
+              headers: { "X-Edit-Token": activeToken }
+            });
+            var data = await res.json();
+            if (!res.ok) throw new Error((data && data.error) || "Could not unpublish short link.");
+            card.cloudSaved = false;
+            delete card.slug;
+            delete card.editToken;
+            save();
+            syncCloudButtons();
+            close();
+            toast("Short link unpublished");
+          } catch (ex) {
+            err.textContent = ex.message || "Could not unpublish short link.";
+          } finally {
+            unpubBtn.disabled = false; unpubBtn.textContent = "Unpublish link";
+          }
+        });
+      }
       var recHtml = el(
         '<div id="short-recovery" class="qr-recovery"' + (card.editToken ? "" : " hidden") + ">" +
           '<p class="muted sm"><strong>Host recovery key:</strong> Keep this key safe to update <code>?slug=</code> or view guest RSVPs from any device.</p>' +

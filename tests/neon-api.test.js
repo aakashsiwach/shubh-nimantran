@@ -428,6 +428,7 @@ test("invitations, wishes, and rsvp handlers enforce auth, validation, parent ch
     assert.ok(patMatch, "short-slug input should have pattern attribute");
     const domPattern = JSON.parse('"' + patMatch[1] + '"');
     assert.doesNotThrow(() => new RegExp(domPattern, "v"));
+    assert.match(builderSrc, /id="short-unpub"/);
   } finally {
     rl.resetRateLimits();
     global.fetch = origFetch;
