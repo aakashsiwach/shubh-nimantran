@@ -357,7 +357,8 @@
     }
     delete cfg._arch; delete cfg._florals;
     // "Rich (dark)" chosen on a light template → fall back to a dark palette.
-    if (cfg._darkBg) { if (cfg.palette === "ivory" || cfg.palette === "pearl") cfg.palette = "maroon"; delete cfg._darkBg; }
+    if (cfg._darkBg) { if (cfg.palette === "ivory" || cfg.palette === "pearl" || cfg.palette === "redcream") cfg.palette = "maroon"; delete cfg._darkBg; }
+    if (cfg.palette === "ivory") delete cfg.motif;
 
     // Invitations made here carry their data in the link, not in folders.
     // Tell the renderer not to hunt the photos/ and music/ folders (avoids 404s).
@@ -371,14 +372,14 @@
   function cardLabel(card) { return card.name || SUBS[card.sub].label; }
 
   /* ============================ state ============================ */
-  var state = { user: readJSON(USER_KEY, null), projects: readJSON(DATA_KEY, []), screen: "login", pid: null, cid: null };
+  var state = { user: readJSON(USER_KEY, null), unlocked: false, projects: readJSON(DATA_KEY, []), screen: "login", pid: null, cid: null };
   function save() { writeJSON(DATA_KEY, state.projects); }
   function currentProject() { return state.projects.filter(function (p) { return p.id === state.pid; })[0]; }
   function currentCard() { var p = currentProject(); return p && p.cards.filter(function (c) { return c.id === state.cid; })[0]; }
 
   var root = document.getElementById("root");
   function render() {
-    if (!state.user) return renderLogin();
+    if (!state.user || !state.unlocked) return renderLogin();
     if (state.screen === "editor" && currentProject()) return renderEditor();
     return renderDashboard();
   }
@@ -413,18 +414,18 @@
       if (!/^\d{4,8}$/.test(pin)) { err.textContent = "PIN must be 4–8 digits."; return; }
       if (existing) {
         if (pin !== existing.pin) { err.textContent = "Wrong PIN. Try again."; return; }
-        state.screen = "dashboard"; render();
+        state.unlocked = true; state.screen = "dashboard"; render();
       } else {
         var contact = f.contact.value.trim();
         if (!has(contact)) { err.textContent = "Enter a phone or email."; return; }
         state.user = { contact: contact, pin: pin, createdAt: Date.now() };
         writeJSON(USER_KEY, state.user);
-        state.screen = "dashboard"; render();
+        state.unlocked = true; state.screen = "dashboard"; render();
       }
     });
     if (existing) $("#reset").addEventListener("click", function () {
       if (confirm("Reset the local account? Your saved invitations stay, but you'll set a new PIN.")) {
-        localStorage.removeItem(USER_KEY); state.user = null; render();
+        localStorage.removeItem(USER_KEY); state.user = null; state.unlocked = false; render();
       }
     });
   }
@@ -469,7 +470,7 @@
     }
     root.appendChild(wrap);
 
-    $("#lock").addEventListener("click", function () { state.screen = "login"; render(); });
+    $("#lock").addEventListener("click", function () { state.unlocked = false; state.screen = "login"; render(); });
     $("#new").addEventListener("click", openTypeChooser);
   }
 
@@ -508,7 +509,7 @@
       body.appendChild(grid);
     });
   }
-  function openTemplateChooser(sub) {
+  function openTemplateChooser(sub, existingCard) {
     modal("Choose a design for " + SUBS[sub].label, function (body, close) {
       var grid = el('<div class="tpl-grid"></div>');
       templatesFor(sub).forEach(function (t) {
@@ -520,8 +521,16 @@
         );
         sw.addEventListener("click", function () {
           var p = currentProject();
+          if (existingCard) {
+            existingCard.template = t.id;
+            if (t.cover && SUBS[sub].schema === "couple" && !has(existingCard.data["photos.cover"])) {
+              existingCard.data["photos.cover"] = t.cover;
+            }
+            save(); close(); renderForm(); refreshPreview();
+            return;
+          }
           var data = defaultData(sub);
-          if (t.cover) data["photos.cover"] = t.cover;
+          if (t.cover && SUBS[sub].schema === "couple") data["photos.cover"] = t.cover;
           var card = { id: uid(), sub: sub, name: "", template: t.id, data: data };
           p.cards.push(card); save();
           state.cid = card.id; close(); render();
@@ -538,12 +547,20 @@
   }
 
   /* ============================ editor ============================ */
-  var previewTimer;
+  var previewTimer, previewSeq = 0;
   function refreshPreview() {
     var card = currentCard(); var frame = $("#preview");
-    if (!card || !frame) return;
+    var openBtn = $("#openfull"), copyBtn = $("#copyone");
+    if (openBtn) openBtn.disabled = !card;
+    if (copyBtn) copyBtn.disabled = !card;
+    if (!frame) return;
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(async function () { var url = await cardURL(card); if (frame && frame.isConnected) frame.src = url; }, 450);
+    if (!card) { frame.src = "about:blank"; return; }
+    var targetId = card.id, seq = ++previewSeq;
+    previewTimer = setTimeout(async function () {
+      var url = await cardURL(card);
+      if (seq === previewSeq && state.cid === targetId && frame && frame.isConnected) frame.src = url;
+    }, 450);
   }
 
   function renderEditor() {
@@ -629,11 +646,15 @@
     col.appendChild(el(
       '<div class="form-head">' +
         '<div><span class="tag">' + esc(sub.label) + '</span><input class="cardname-in" id="cardname" placeholder="' + esc(sub.label) + '" value="' + esc(card.name) + '" aria-label="Rename this invitation"></div>' +
-        '<button class="linkbtn" id="changetpl">Change design</button>' +
+        '<div class="form-head-actions">' +
+          '<button class="btn sm ai-btn" id="aidraft" type="button">✨ Draft with Gemini</button>' +
+          '<button class="linkbtn" id="changetpl" type="button">Change design</button>' +
+        "</div>" +
       "</div>"
     ));
     $("#cardname").addEventListener("input", function (e) { card.name = e.target.value; save(); renderRail(); });
-    $("#changetpl").addEventListener("click", function () { openTemplateChooser(card.sub); });
+    $("#aidraft").addEventListener("click", function () { openGeminiAssistant(card); });
+    $("#changetpl").addEventListener("click", function () { openTemplateChooser(card.sub, card); });
 
     SCHEMAS[sub.schema].forEach(function (sec) {
       var fs = el('<fieldset class="sec"><legend>' + esc(sec.title) + "</legend></fieldset>");
@@ -778,14 +799,220 @@
     copyLink(pageURL("group.html", "g", await pack(payload)));
   }
 
+  /* ============================ Gemini assistant ============================ */
+  var GEMINI_FIELD_MAP = [
+    { key: "topLine", dataKey: "topLine", label: "Blessing line (top)", multi: false },
+    { key: "heroLabel", dataKey: "heroLabel", label: "Line above the names", multi: false },
+    { key: "heading", dataKey: "heading", label: "Main title", multi: false },
+    { key: "shloka", dataKey: "shloka", label: "Shloka / blessing", multi: true },
+    { key: "invitationMessage", dataKey: "invitation.message", label: "Invitation message", multi: true },
+    { key: "invitationAfter", dataKey: "invitation.after", label: "Line after the names", multi: false },
+    { key: "footer", dataKey: "footer", label: "Footer message", multi: false },
+    { key: "compliments", dataKey: "compliments", label: "With compliments", multi: false }
+  ];
+
+  function openGeminiAssistant(card) {
+    var api = window.SHUBH_GEMINI;
+    if (!api) { toast("Gemini assistant is unavailable."); return; }
+    var sub = SUBS[card.sub];
+    var stored = api.getStoredKey();
+    var storedModel = api.getStoredModel();
+    var defaultLang = /hind|हिन/i.test((card.data && card.data.lang) || "") ? "हिन्दी (Hindi)" : "English";
+
+    modal("✨ Draft with Gemini · " + sub.label, function (body, close) {
+      var modelOpts = api.MODELS.map(function (m) {
+        return '<option value="' + esc(m.id) + '"' + (m.id === storedModel ? " selected" : "") + ">" + esc(m.label) + "</option>";
+      }).join("");
+
+      var ui = el(
+        '<div class="ai-box">' +
+          '<p class="muted sm ai-intro">Generate culturally tailored wording, Hindi/Sanskrit shlokas, or translations for <strong>' + esc(sub.label) + '</strong> using your own Gemini API key. Your key stays in this browser and is never added to shared links.</p>' +
+          '<details class="ai-key-box"' + (stored.key ? "" : " open") + ">" +
+            '<summary>Gemini API key ' + (stored.key ? '<span class="ai-badge">Saved</span>' : '<span class="ai-badge warn">Required</span>') + "</summary>" +
+            '<div class="ai-key-inner">' +
+              '<label class="fld"><span class="fld-l">API key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get one in Google AI Studio</a>)</span>' +
+                '<input id="ai-key" type="password" autocomplete="off" placeholder="AIza..." value="' + esc(stored.key) + '">' +
+              "</label>" +
+              '<div class="ai-key-row">' +
+                '<label class="ai-check"><input type="checkbox" id="ai-remember"' + (stored.remembered ? " checked" : "") + "> Remember key in this browser</label>" +
+                '<button class="linkbtn sm" id="ai-clear-key" type="button">Clear key</button>' +
+              "</div>" +
+            "</div>" +
+          "</details>" +
+          '<div class="ai-grid">' +
+            '<label class="fld"><span class="fld-l">Mode</span>' +
+              '<select id="ai-mode">' +
+                '<option value="draft">Draft fresh wording</option>' +
+                '<option value="translate">Translate &amp; polish current text</option>' +
+              "</select>" +
+            "</label>" +
+            '<label class="fld"><span class="fld-l">Output language</span>' +
+              '<select id="ai-lang">' +
+                '<option value="English"' + (defaultLang === "English" ? " selected" : "") + ">English</option>" +
+                '<option value="हिन्दी (Hindi)"' + (defaultLang === "हिन्दी (Hindi)" ? " selected" : "") + ">हिन्दी (Hindi)</option>" +
+                '<option value="Hinglish (Hindi + English)">Hinglish (Hindi + English)</option>' +
+              "</select>" +
+            "</label>" +
+            '<label class="fld"><span class="fld-l">Tone</span>' +
+              '<select id="ai-tone">' +
+                '<option value="Warm & Elegant">Warm &amp; Elegant</option>' +
+                '<option value="Traditional & Sacred">Traditional &amp; Sacred</option>' +
+                '<option value="Playful & Festive">Playful &amp; Festive</option>' +
+                '<option value="Short & Crisp (WhatsApp-ready)">Short &amp; Crisp (WhatsApp-ready)</option>' +
+              "</select>" +
+            "</label>" +
+            '<label class="fld"><span class="fld-l">Model</span>' +
+              '<select id="ai-model">' + modelOpts + "</select>" +
+            "</label>" +
+          "</div>" +
+          '<label class="fld"><span class="fld-l">Extra details or preferences (optional)</span>' +
+            '<textarea id="ai-notes" rows="2" placeholder="e.g. Mention grandparents\' blessings, traditional Rajasthani touch, or vegetarian dinner..."></textarea>' +
+          "</label>" +
+          '<div class="ai-actions">' +
+            '<button class="btn solid" id="ai-generate" type="button">✨ Generate draft</button>' +
+            '<span class="muted sm" id="ai-status" role="status" aria-live="polite"></span>' +
+          "</div>" +
+          '<p class="form-err" id="ai-err" role="alert"></p>' +
+          '<div id="ai-result" class="ai-result" hidden></div>' +
+        "</div>"
+      );
+      body.appendChild(ui);
+
+      var keyIn = $("#ai-key", ui);
+      var rememberIn = $("#ai-remember", ui);
+      var modelSel = $("#ai-model", ui);
+      var genBtn = $("#ai-generate", ui);
+      var statusEl = $("#ai-status", ui);
+      var errEl = $("#ai-err", ui);
+      var resBox = $("#ai-result", ui);
+      var badge = $(".ai-badge", ui);
+
+      $("#ai-clear-key", ui).addEventListener("click", function () {
+        api.clearStoredKey();
+        keyIn.value = "";
+        rememberIn.checked = false;
+        if (badge) { badge.textContent = "Required"; badge.classList.add("warn"); }
+        toast("Gemini API key cleared");
+      });
+
+      function syncKeyStorage() {
+        var k = keyIn.value.trim();
+        api.setStoredKey(k, rememberIn.checked);
+        if (badge) {
+          badge.textContent = k ? "Saved" : "Required";
+          badge.classList.toggle("warn", !k);
+        }
+      }
+      keyIn.addEventListener("change", syncKeyStorage);
+      rememberIn.addEventListener("change", syncKeyStorage);
+      modelSel.addEventListener("change", function () { api.setStoredModel(modelSel.value); });
+
+      function renderResult(draft, selectedLang) {
+        resBox.hidden = false;
+        resBox.innerHTML = '<p class="ai-res-h">Review &amp; choose fields to apply</p>';
+        var list = el('<div class="ai-fields"></div>');
+
+        GEMINI_FIELD_MAP.forEach(function (spec) {
+          var val = draft[spec.key] || "";
+          var row = el(
+            '<div class="ai-field">' +
+              '<label class="ai-field-top"><input type="checkbox" data-apply="' + spec.key + '"' + (val ? " checked" : "") + "><span>" + esc(spec.label) + "</span></label>" +
+            "</div>"
+          );
+          var editor = spec.multi
+            ? el('<textarea rows="2" data-val="' + spec.key + '"></textarea>')
+            : el('<input type="text" data-val="' + spec.key + '">');
+          editor.value = val;
+          row.appendChild(editor);
+          list.appendChild(row);
+        });
+
+        resBox.appendChild(list);
+        var applyBar = el(
+          '<div class="ai-apply-bar">' +
+            '<button class="btn solid" id="ai-apply" type="button">Apply selected fields</button>' +
+          "</div>"
+        );
+        resBox.appendChild(applyBar);
+
+        $("#ai-apply", applyBar).addEventListener("click", function () {
+          var applied = 0;
+          GEMINI_FIELD_MAP.forEach(function (spec) {
+            var chk = $('[data-apply="' + spec.key + '"]', resBox);
+            var inp = $('[data-val="' + spec.key + '"]', resBox);
+            if (chk && chk.checked && inp) {
+              card.data[spec.dataKey] = inp.value.trim();
+              applied++;
+            }
+          });
+          if (selectedLang === "हिन्दी (Hindi)") card.data.lang = "हिन्दी (Hindi)";
+          else if (selectedLang === "English") card.data.lang = "English";
+          if (!applied) { toast("Select at least one field to apply."); return; }
+          save(); renderForm(); refreshPreview(); close();
+          toast("Gemini wording applied (" + applied + " fields)");
+        });
+      }
+
+      genBtn.addEventListener("click", async function () {
+        errEl.textContent = "";
+        syncKeyStorage();
+        var apiKey = keyIn.value.trim();
+        if (!apiKey) {
+          errEl.textContent = "Enter your Gemini API key above to generate wording.";
+          var det = $(".ai-key-box", ui);
+          if (det) det.open = true;
+          keyIn.focus();
+          return;
+        }
+
+        var selectedLang = $("#ai-lang", ui).value;
+        genBtn.disabled = true;
+        genBtn.textContent = "Generating…";
+        statusEl.textContent = "Calling " + modelSel.value + "…";
+
+        try {
+          var result = await api.generateInvitationCopy({
+            apiKey: apiKey,
+            model: modelSel.value,
+            mode: $("#ai-mode", ui).value,
+            language: selectedLang,
+            tone: $("#ai-tone", ui).value,
+            notes: $("#ai-notes", ui).value,
+            card: card,
+            occasionLabel: sub.label
+          });
+          api.setStoredModel(modelSel.value);
+          statusEl.textContent = "Ready · " + result.model;
+          genBtn.textContent = "✨ Regenerate";
+          renderResult(result.draft, selectedLang);
+        } catch (err) {
+          errEl.textContent = err && err.message ? err.message : "Could not generate wording.";
+          statusEl.textContent = "";
+          genBtn.textContent = "✨ Generate draft";
+        } finally {
+          genBtn.disabled = false;
+        }
+      });
+    });
+  }
+
   /* ============================ modal ============================ */
   function modal(title, fill) {
-    var back = el('<div class="modal-back"><div class="modal"><div class="modal-head"><h2>' + esc(title) + '</h2><button class="icbtn" id="mclose" aria-label="Close">✕</button></div><div class="modal-body"></div></div></div>');
+    var lastFocus = document.activeElement;
+    var titleId = "modal_" + uid();
+    var back = el('<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="' + titleId + '"><div class="modal-head"><h2 id="' + titleId + '">' + esc(title) + '</h2><button class="icbtn" id="mclose" aria-label="Close">✕</button></div><div class="modal-body"></div></div></div>');
     document.body.appendChild(back);
-    function close() { back.remove(); }
+    function onKey(e) { if (e.key === "Escape") close(); }
+    function close() {
+      document.removeEventListener("keydown", onKey);
+      back.remove();
+      if (lastFocus && lastFocus.isConnected && typeof lastFocus.focus === "function") lastFocus.focus();
+    }
+    document.addEventListener("keydown", onKey);
     $("#mclose", back).addEventListener("click", close);
     back.addEventListener("click", function (e) { if (e.target === back) close(); });
     fill($(".modal-body", back), close);
+    $("#mclose", back).focus();
   }
 
   /* ============================ go ============================ */

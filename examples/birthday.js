@@ -13,7 +13,6 @@ window.INVITE = {
     { title: "Dinner", date: "Sat, 23 Jan", time: "6:30 PM" }
   ],
   venue: { name: "Fun Zone Party Hall", address: "Sector 29, Gurugram" },
-  rsvp: { whatsapp: "919876543210", by: "18th January 2027", title: "Are you coming?" },
   footer: "See you there! 🎈",
   contacts: [{ name: "Aarav's Mom", phone: "+91 98765 43210" }],
   gate: { title: "You're invited to a birthday party!", button: "Let's Party!" }

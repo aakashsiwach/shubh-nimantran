@@ -34,7 +34,6 @@ window.INVITE = {
   venue: { name: "City Palace", address: "Udaipur, Rajasthan", mapLink: "" },
   photos: { cover: "none", gallery: "none" },
   music: "none",
-  rsvp: { whatsapp: "919876543210", by: "15th April 2027" },
   footer: "Your presence and blessings are our greatest gift",
   compliments: "Verma & Kapoor Families"
 };

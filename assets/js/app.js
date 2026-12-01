@@ -18,6 +18,7 @@
       mapMain: "View location on Google Maps", mapSub: "Tap to open the map & get directions",
       gcal: "Add to Google Calendar", pcal: "Add to phone calendar",
       saveDateNote: "Save the date — add a reminder below so you don't miss it.",
+      compliments: "With compliments", toHindi: "हिन्दी", toEnglish: "English",
       allDesigns: "All designs", openInvitation: "Open Invitation", dear: "Dear ", withWord: "with",
       months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
       daysLong: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -28,6 +29,7 @@
       mapMain: "गूगल मैप पर स्थान देखें", mapSub: "मैप खोलें और रास्ता पाएँ",
       gcal: "गूगल कैलेंडर में जोड़ें", pcal: "फ़ोन कैलेंडर में जोड़ें",
       saveDateNote: "तिथि सुरक्षित रखें — नीचे रिमाइंडर जोड़ें ताकि आप न भूलें।",
+      compliments: "शुभेच्छु", toHindi: "हिन्दी", toEnglish: "English",
       allDesigns: "सभी डिज़ाइन", openInvitation: "निमंत्रण खोलें", dear: "प्रिय ", withWord: "एवं",
       months: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
       daysLong: ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"]
@@ -54,7 +56,13 @@
   function arr(v) { return Array.isArray(v) ? v : has(v) ? [v] : []; }
   function safeUrl(u) {
     u = String(u || "").trim();
+    if (!u || u.indexOf("//") === 0) return "#";
     return /^(https?:|mailto:|tel:)/i.test(u) || /^[\w.\-\/ %]+$/.test(u) ? u : "#";
+  }
+  function safeMediaUrl(u) {
+    u = String(u || "").trim();
+    if (!u || u.indexOf("//") === 0) return "";
+    return /^https?:/i.test(u) || /^[\w.\-\/ %]+$/.test(u) ? u : "";
   }
   function loadScript(src) {
     return new Promise(function (res, rej) {
@@ -81,13 +89,16 @@
   }
   function findCover(setting) {
     if (setting === false || setting === "" || setting === "none") return Promise.resolve(null);
-    if (has(setting) && setting !== "auto") return probe(String(setting).indexOf("/") < 0 ? "photos/" + setting : setting);
+    if (has(setting) && setting !== "auto") {
+      var u = safeMediaUrl(String(setting).indexOf("/") < 0 ? "photos/" + setting : setting);
+      return u ? probe(u) : Promise.resolve(null);
+    }
     return findAny("photos/cover");
   }
   async function findGallery(setting) {
     if (setting === false || setting === "none") return [];
     if (Array.isArray(setting)) {
-      return setting.map(function (f) { return String(f).indexOf("/") < 0 ? "photos/gallery/" + f : f; });
+      return setting.map(function (f) { return safeMediaUrl(String(f).indexOf("/") < 0 ? "photos/gallery/" + f : f); }).filter(Boolean);
     }
     var out = [], n = 1, done = false;
     while (!done && n <= 120) {
@@ -104,7 +115,7 @@
   function findMusic(setting) {
     if (setting === false || setting === "" || setting === "none") return Promise.resolve(null);
     var list = has(setting) && setting !== "auto"
-      ? [String(setting).indexOf("/") < 0 ? "music/" + setting : setting]
+      ? [safeMediaUrl(String(setting).indexOf("/") < 0 ? "music/" + setting : setting)].filter(Boolean)
       : ["music/song.mp3", "music/song.m4a", "music/song.ogg"];
     return new Promise(function (res) {
       (function tryNext(i) {
@@ -146,17 +157,18 @@
     return dt.toISOString().slice(0, 10).replace(/-/g, "");
   }
   function calendarLinks(cfg, w, title, where) {
+    var cleanUrl = location.href.replace(/[?#].*$/, "");
     var dates = w.hasTime ? stamp(w.ts) + "/" + stamp(w.ts + 4 * 3600000) : dayStamp(w) + "/" + dayStamp(w, 1);
     var google = "https://calendar.google.com/calendar/render?action=TEMPLATE" +
       "&text=" + encodeURIComponent(title) + "&dates=" + dates +
-      "&details=" + encodeURIComponent(location.href.split("?")[0]) + "&location=" + encodeURIComponent(where || "");
+      "&details=" + encodeURIComponent(cleanUrl) + "&location=" + encodeURIComponent(where || "");
     function icsText(s) { return String(s || "").replace(/[\\,;]/g, "\\$&").replace(/\n/g, "\\n"); }
     var ics = [
       "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//shubh-invite//EN", "BEGIN:VEVENT",
       "UID:" + w.ts + "@shubh-invite", "DTSTAMP:" + stamp(Date.now()),
       w.hasTime ? "DTSTART:" + stamp(w.ts) : "DTSTART;VALUE=DATE:" + dayStamp(w),
       w.hasTime ? "DTEND:" + stamp(w.ts + 4 * 3600000) : "DTEND;VALUE=DATE:" + dayStamp(w, 1),
-      "SUMMARY:" + icsText(title), "LOCATION:" + icsText(where), "DESCRIPTION:" + icsText(location.href.split("?")[0]),
+      "SUMMARY:" + icsText(title), "LOCATION:" + icsText(where), "DESCRIPTION:" + icsText(cleanUrl),
       "END:VEVENT", "END:VCALENDAR"
     ].join("\r\n");
     return { google: google, ics: "data:text/calendar;charset=utf-8," + encodeURIComponent(ics) };
@@ -391,7 +403,8 @@
     }
     h += '<div class="toast" id="toast" role="status" aria-live="polite"></div>';
     h += '<button class="lang-btn" id="lang-btn" type="button">' + esc(LANG === "hi" ? T("toEnglish") : T("toHindi")) + "</button>";
-    if (new URLSearchParams(location.search).has("example")) h += '<a class="back-btn" href="index.html">' + ICON("left") + esc(T("allDesigns")) + "</a>";
+    var qNow = new URLSearchParams(location.search);
+    if (qNow.has("example") || qNow.has("template")) h += '<a class="back-btn" href="index.html">' + ICON("left") + esc(T("allDesigns")) + "</a>";
     return h;
   }
 
@@ -443,8 +456,10 @@
   }
 
   /* ---------- behaviour ---------- */
+  var activeCleanup = null;
   function wire(c) {
-    var audio = null, musicBtn = $("#music-btn");
+    if (activeCleanup) { activeCleanup(); activeCleanup = null; }
+    var audio = null, musicBtn = $("#music-btn"), cdTimer = null, gateTimer = null, lbKeyHandler = null;
     function setMusic(on) {
       if (!audio) return;
       if (on) { audio.play().then(function () { setBtn(true); }).catch(function () { setBtn(false); }); }
@@ -479,7 +494,9 @@
         gate.classList.add("open");
         document.body.classList.remove("locked");
         go();
-        setTimeout(function () { gate.classList.add("done"); }, 1600);
+        var appEl = $("#app");
+        if (appEl) { appEl.tabIndex = -1; appEl.focus({ preventScroll: true }); }
+        gateTimer = setTimeout(function () { gate.classList.add("done"); }, 1600);
       });
     } else {
       go();
@@ -493,7 +510,7 @@
         var v = { days: Math.floor(d / 864e5), hours: Math.floor(d / 36e5) % 24, minutes: Math.floor(d / 6e4) % 60, seconds: Math.floor(d / 1e3) % 60 };
         nums.forEach(function (n) { var k = n.getAttribute("data-cd"); n.textContent = k === "days" ? v[k] : String(v[k]).padStart(2, "0"); });
       };
-      tick(); setInterval(tick, 1000);
+      tick(); cdTimer = setInterval(tick, 1000);
     }
 
     /* small status toast */
@@ -521,12 +538,13 @@
       $(".lb-prev", lb).addEventListener("click", function () { show(idx - 1); });
       $(".lb-next", lb).addEventListener("click", function () { show(idx + 1); });
       lb.addEventListener("click", function (e) { if (e.target === lb) close(); });
-      document.addEventListener("keydown", function (e) {
+      lbKeyHandler = function (e) {
         if (lb.hidden) return;
         if (e.key === "Escape") close();
         else if (e.key === "ArrowLeft") show(idx - 1);
         else if (e.key === "ArrowRight") show(idx + 1);
-      });
+      };
+      document.addEventListener("keydown", lbKeyHandler);
       var x0 = null;
       lb.addEventListener("touchstart", function (e) { x0 = e.touches[0].clientX; }, { passive: true });
       lb.addEventListener("touchend", function (e) {
@@ -534,6 +552,15 @@
         if (Math.abs(dx) > 50) show(idx + (dx < 0 ? 1 : -1));
       });
     }
+
+    activeCleanup = function () {
+      if (audio) { audio.pause(); audio = null; }
+      if (cdTimer) clearInterval(cdTimer);
+      if (gateTimer) clearTimeout(gateTimer);
+      if (tt) clearTimeout(tt);
+      if (lbKeyHandler) document.removeEventListener("keydown", lbKeyHandler);
+      if (window.InviteEffects && $("#fx") && $("#fx")._fxStop) $("#fx")._fxStop();
+    };
   }
 
   /* reveal sections as they scroll into view */
@@ -549,10 +576,13 @@
   }
 
   /* ---------- start ---------- */
+  var PALETTE_VARS = { bg: "--bg", bgDeep: "--bg-deep", glow: "--glow", accent: "--accent", accentSoft: "--accent-soft", text: "--text", textSoft: "--text-soft", paper: "--paper", paper2: "--paper-2", ink: "--ink", inkAccent: "--ink-accent", inkMuted: "--ink-muted", line: "--line" };
   function applyPalette(p, style) {
     var root = document.documentElement.style;
-    var map = { bg: "--bg", bgDeep: "--bg-deep", glow: "--glow", accent: "--accent", accentSoft: "--accent-soft", text: "--text", textSoft: "--text-soft", paper: "--paper", paper2: "--paper-2", ink: "--ink", inkAccent: "--ink-accent", inkMuted: "--ink-muted", line: "--line" };
-    Object.keys(map).forEach(function (k) { if (p[k]) root.setProperty(map[k], p[k]); });
+    Object.keys(PALETTE_VARS).forEach(function (k) {
+      if (p[k]) root.setProperty(PALETTE_VARS[k], p[k]);
+      else root.removeProperty(PALETTE_VARS[k]);
+    });
     document.body.classList.add("style-" + (style === "playful" ? "playful" : "elegant"));
     var meta = $('meta[name="theme-color"]'); if (meta) meta.setAttribute("content", p.bg);
   }
@@ -561,9 +591,14 @@
     $("#app").innerHTML = '<div class="problem"><h1>Almost there!</h1><p>' + msg + "</p></div>";
   }
 
+  var renderToken = 0;
   async function start() {
+    var myToken = ++renderToken;
+    if (activeCleanup) { activeCleanup(); activeCleanup = null; }
+    observed = false;
+    document.body.className = "";
     var cfg = window.INVITE;
-    if (!cfg) {
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) {
       showProblem("There's a small mistake in <code>config.js</code> (often a missing comma or quote). Open it, check the line you changed last, and save again.");
       return;
     }
@@ -603,6 +638,7 @@
 
     var photos = cfg.photos || {};
     var found = await Promise.all([findCover(photos.cover), findGallery(photos.gallery), findMusic(cfg.music)]);
+    if (myToken !== renderToken) return;
     c.cover = found[0]; c.gallery = found[1].filter(Boolean); c.music = found[2];
     c.galleryTitle = photos.galleryTitle;
 
@@ -617,10 +653,10 @@
     var m = /[#&]i=([^&]+)/.exec(location.hash || "");
     if (!m) return null;
     try {
-      if (window.SHUBH_LINK_CODEC) return await window.SHUBH_LINK_CODEC.decode(m[1]);
-      var b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
-      while (b64.length % 4) b64 += "=";
-      return JSON.parse(decodeURIComponent(escape(atob(b64))));
+      var parsed = window.SHUBH_LINK_CODEC
+        ? await window.SHUBH_LINK_CODEC.decode(m[1])
+        : JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, "+").replace(/_/g, "/") + "====".slice(0, (4 - m[1].length % 4) % 4)))));
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
     } catch (e) { return null; }
   }
 
@@ -630,40 +666,65 @@
     if (e && e.filename && /config\.js|examples\//.test(e.filename)) problem = e.message + " (line " + e.lineno + ")";
   });
 
-  (async function () {
-  var packed = await decodePacked();
-  if (packed) {
-    window.INVITE = packed;
-    try { start(); }
-    catch (err) { console.error(err); showProblem("This invitation link looks damaged. Ask the host to share it again."); }
-    return;
-  }
-
-  var params = new URLSearchParams(location.search);
-  var templateId = params.get("template");
-  if (templateId && Array.isArray(window.SHUBH_TEMPLATES)) {
-    var selectedTemplate = window.SHUBH_TEMPLATES.find(function (t) { return t.id === templateId; });
-    if (selectedTemplate) {
-      window.INVITE = Object.assign({}, selectedTemplate.config, {
-        names: selectedTemplate.category === "wedding" || selectedTemplate.category === "engagement" ? ["Your Name", "Partner Name"] : ["Your Family"],
-        heading: selectedTemplate.name,
-        date: "Add your date and time",
-        place: "Add your venue",
-        gate: { title: "You are warmly invited" }
-      });
-      try { start(); } catch (err) { console.error(err); showProblem("This template could not be opened."); }
+  async function boot() {
+    var packed = await decodePacked();
+    if (packed) {
+      window.INVITE = packed;
+      try { await start(); }
+      catch (err) { console.error(err); showProblem("This invitation link looks damaged. Ask the host to share it again."); }
       return;
     }
+    if (/[#&]i=/.test(location.hash || "")) {
+      showProblem("This invitation link looks damaged. Ask the host to share it again.");
+      return;
+    }
+
+    var params = new URLSearchParams(location.search);
+    var templateId = params.get("template");
+    if (templateId && Array.isArray(window.SHUBH_TEMPLATES)) {
+      var selectedTemplate = window.SHUBH_TEMPLATES.find(function (t) { return t.id === templateId; });
+      if (selectedTemplate) {
+        window.INVITE = Object.assign({}, selectedTemplate.config, {
+          names: selectedTemplate.category === "wedding" || selectedTemplate.category === "engagement" ? ["Your Name", "Partner Name"] : ["Your Family"],
+          heading: selectedTemplate.name,
+          date: "Add your date and time",
+          place: "Add your venue",
+          photos: { cover: "none", gallery: "none" },
+          music: "none",
+          gate: { title: "You are warmly invited" }
+        });
+        try { await start(); } catch (err) { console.error(err); showProblem("This template could not be opened."); }
+        return;
+      }
+    }
+    var ex = params.get("example");
+    var isExample = !!(ex && /^[a-z0-9-]+$/.test(ex));
+    var src = isExample ? "examples/" + ex + ".js" : "config.js";
+    try {
+      await loadScript(src);
+    } catch (e) {
+      showProblem("Couldn't find <code>" + esc(src) + "</code>. Make sure it's next to <code>index.html</code>.");
+      return;
+    }
+    if (problem && !window.INVITE) {
+      showProblem("There's a small mistake in <code>" + esc(src) + "</code>: " + esc(problem) + ". Usually it's a missing comma or quote.");
+      return;
+    }
+    if (isExample && window.INVITE) {
+      if (!window.INVITE.photos) window.INVITE.photos = { cover: "none", gallery: "none" };
+      if (!window.INVITE.music) window.INVITE.music = "none";
+    }
+    try {
+      await start();
+    } catch (err) {
+      console.error(err);
+      showProblem("Something went wrong while building the page: " + esc(err.message));
+    }
   }
-  var ex = params.get("example");
-  var src = ex && /^[a-z0-9-]+$/.test(ex) ? "examples/" + ex + ".js" : "config.js";
-  loadScript(src).then(start, function () {
-    showProblem("Couldn't find <code>" + esc(src) + "</code>. Make sure it's next to <code>index.html</code>.");
-  }).then(function () {
-    if (problem && !window.INVITE) showProblem("There's a small mistake in <code>" + esc(src) + "</code>: " + esc(problem) + ". Usually it's a missing comma or quote.");
-  }).catch(function (err) {
-    console.error(err);
-    showProblem("Something went wrong while building the page: " + esc(err.message));
+
+  window.addEventListener("hashchange", function () {
+    if (/[#&]i=/.test(location.hash || "")) boot();
   });
-  })();
+
+  boot();
 })();

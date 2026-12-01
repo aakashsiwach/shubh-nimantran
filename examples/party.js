@@ -13,7 +13,6 @@ window.INVITE = {
     { title: "Countdown", time: "11:59 PM", icon: "sparkle" }
   ],
   venue: { name: "Sea View Terrace", address: "Bandra West, Mumbai" },
-  rsvp: { whatsapp: "919876543210", by: "28th December" },
   footer: "Dress code: Black & Gold",
   contacts: [{ name: "Riya Kapoor", phone: "+91 98765 43210" }]
 };

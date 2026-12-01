@@ -8,5 +8,6 @@ Shubh Nimantran is a static, serverless website. The browser-based builder does 
 - Do not include information in a shared invitation that you would not want recipients to see, such as private home addresses, personal phone numbers, or sensitive family details.
 - GitHub Pages content is public. Anyone who knows or discovers the site URL can access published files.
 - Only upload photos, fonts, and music that you own or have permission to share.
+- If you use the optional **Draft with Gemini** assistant in `builder.html`, your Gemini API key is kept strictly in your browser (`sessionStorage` by default, or `localStorage` only if you opt in) and is never embedded in shared invitation links. Requests go directly from your browser to the Gemini API with `store: false`. Do not leave a remembered API key on a shared or public computer.
 
 For a hosted multi-user product with private drafts, authenticated access, or revocable links, use a trusted backend and access-control model rather than relying on this client-only builder.

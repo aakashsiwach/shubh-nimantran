@@ -80,15 +80,7 @@ window.INVITE = {
      "auto" = play music/song.mp3 if it exists · "none" = no music      */
   music: "auto",
 
-  /* ---- 9. RSVP on WhatsApp ------------------------------------------
-     Your WhatsApp number with country code, no + or spaces.
-     Leave "" to hide the RSVP form.                                    */
-  rsvp: {
-    whatsapp: "919876543210",
-    by: "1st February 2027"
-  },
-
-  /* ---- 10. Bottom of the page --------------------------------------- */
+  /* ---- 9. Bottom of the page --------------------------------------- */
   footer:      "Your presence and blessings are our greatest gift",
   compliments: "Sharma & Mehta Families",
   contacts: [

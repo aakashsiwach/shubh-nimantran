@@ -12,7 +12,6 @@ window.INVITE = {
     { title: "Prasad & Dinner", date: "Thu, 14 Jan", time: "7:00 PM" }
   ],
   venue: { name: "Our Home", address: "Sector 56, Gurugram" },
-  rsvp: { whatsapp: "919876543210" },
   footer: "Please join us with your family",
   contacts: [{ name: "Family", phone: "+91 98765 43210" }]
 };

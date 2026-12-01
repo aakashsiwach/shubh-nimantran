@@ -33,7 +33,7 @@ Everything is packed **into the link itself** (`#i=…` / `#g=…`), so sharing 
 
 ## 🎨 Original template collection — websites + videos
 
-The gallery now includes **100 original invitation presets** across nine collections: Wedding (40), Engagement (10), Anniversary (6), Birthday (10), Baby & Kids (8), Housewarming (6), Puja (6), Festivals (6), and Parties (8). These are original combinations of palettes, typography styles, motifs and motion effects—not copied InviteMaker artwork or video assets.
+The gallery now includes **112 original invitation presets** across eleven collections: Wedding (40), Divine & Spiritual Wedding (6), Devotional Puja (6), Engagement (10), Anniversary (6), Birthday (10), Baby & Kids (8), Housewarming (6), Puja (6), Festivals (6), and Parties (8). These are original combinations of palettes, typography styles, motifs and motion effects—not copied InviteMaker artwork or video assets.
 
 Every catalogue design can be opened as an interactive invitation website. The **Create your invitation** builder also exposes matching catalogue presets for the selected occasion.
 
@@ -43,7 +43,7 @@ Open **Create an invitation video** from the gallery to customize names, heading
 
 ## ✨ What you get
 
-- **100 original visual presets** across 9 occasion collections, plus 11 invitation content types: Wedding, Engagement (Sagai), Reception, Anniversary, Birthday, Griha Pravesh, Godh Bharai, Naamkaran, Mundan, Puja / Katha, and Party
+- **112 original visual presets** across 11 occasion collections, plus 11 invitation content types: Wedding, Engagement (Sagai), Reception, Anniversary, Birthday, Griha Pravesh, Godh Bharai, Naamkaran, Mundan, Puja / Katha, and Party
 - **Works with or without photos.** Add photos and they appear automatically. Without photos you get a decorated design.
 - **Animations:** falling marigold petals, a swaying toran, ringing temple bells, flickering diyas, a rotating mandala, confetti, balloons, hearts and sparkles
 - **Opening doors.** Guests tap "Open Invitation" and the doors swing open.
@@ -143,7 +143,7 @@ Set `type` in `config.js`. Each type sets its colours, animations, decorations a
 **Preview any type:** open the gallery (your main link) and tap a design, or go directly to `…/invite.html?example=birthday`. The sample files are in the [`examples`](examples) folder. Copy one into `config.js` to start from it.
 
 ### Change colours
-Set `palette` to one of: `maroon`, `rose`, `royal`, `emerald`, `saffron`, `blush`, `sky`, `party`, `night`, the energetic `sunset`, `fiesta`, `tropical`, `grape`, or the light cream/pastel `ivory` and `pearl`.
+Set `palette` to one of: `maroon`, `rose`, `royal`, `emerald`, `saffron`, `blush`, `sky`, `party`, `night`, the energetic `sunset`, `fiesta`, `tropical`, `grape`, or the light cream/pastel `ivory`, `pearl`, and `redcream`.
 
 ### Design elements (Canva-style)
 The builder's **Design & layout** section (and these config keys) let you add:
@@ -231,3 +231,10 @@ New website and grouped invitation links are compressed in the browser using DEF
 ### Devotional and animated designs
 
 The template catalogue includes original devotional wedding and puja themes such as Radha Krishna, Radha Rani, Shiv Parvati / Shiv Shakti, Sita Ram, Lakshmi and Saraswati. These themes use their own illustrated SVG hero motifs, theme-specific colour treatments, animated lotus ornaments, peacock-feather particles, glowing embers, and entrance transitions. Motion respects the device's reduced-motion accessibility setting.
+
+### ✨ Draft with Gemini (optional AI copy & shloka assistant)
+
+Inside **`builder.html`**, tap **✨ Draft with Gemini** in any invitation's editor header to generate or translate culturally authentic wording (`topLine`, `heading`, `shloka`, `invitation.message`, `footer`, and `compliments`) in **English**, **हिन्दी (Hindi)**, or **Hinglish** using Google's Gemini Interactions API (`gemini-4-hydrogen`) with structured JSON output.
+
+- **Bring your own key:** Paste a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). By default it stays only in `sessionStorage` for your current tab (with an option to remember it in `localStorage`), and it is never packed into shared `#i=` or `#g=` invitation links.
+- **Zero-retention requests:** Requests set `store: false` and send directly from your browser to `https://generativelanguage.googleapis.com/v1/interactions`, keeping the site 100% static and GitHub Pages compatible.

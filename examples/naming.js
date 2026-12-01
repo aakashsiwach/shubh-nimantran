@@ -11,7 +11,6 @@ window.INVITE = {
     { title: "Lunch", date: "Sun, 17 Jan", time: "1:00 PM" }
   ],
   venue: { name: "Joshi Niwas", address: "Vijay Nagar, Indore" },
-  rsvp: { whatsapp: "919876543210" },
   footer: "Your blessings are the best gift for our baby",
   contacts: [{ name: "Nikhil Joshi", phone: "+91 98765 43210" }]
 };

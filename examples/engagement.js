@@ -15,7 +15,6 @@ window.INVITE = {
     { title: "Dinner", date: "Sun, 10 Jan", time: "8:30 PM", venue: "Clarks Avadh, Lucknow" }
   ],
   venue: { name: "Clarks Avadh", address: "Mahatma Gandhi Marg, Lucknow" },
-  rsvp: { whatsapp: "919876543210", by: "1st January 2027" },
   footer: "Your blessings mean the world to us",
   contacts: [{ name: "Anil Verma", phone: "+91 98765 43210" }],
   gate: { button: "Open Invitation" }

@@ -41,7 +41,6 @@ window.INVITE = {
   venue: { name: "The Grand Lawn", address: "Tonk Road, Jaipur, Rajasthan", mapLink: "" },
   photos: { cover: "none", gallery: "none" },
   music: "none",
-  rsvp: { whatsapp: "919876543210", by: "1st February 2027" },
   footer: "Your presence and blessings are our greatest gift",
   compliments: "Sharma & Mehta Families"
 };

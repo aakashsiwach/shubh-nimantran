@@ -11,10 +11,10 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-  async function inviteURL(cfg) {
+  async function inviteURL(cfg, query) {
     var packed = await window.SHUBH_LINK_CODEC.encode(cfg);
     var base = location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "invite.html");
-    return base + "#i=" + packed;
+    return base + (query || "") + "#i=" + packed;
   }
 
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -45,12 +45,16 @@
   var qLang = "";
   try { qLang = new URLSearchParams(location.search).get("lang") || ""; } catch (e) {}
   var lang = (qLang || data.lang) === "hi" ? "hi" : "en";
+  var fwd = new URLSearchParams();
+  if (guest) fwd.set("to", guest);
+  if (qLang === "hi" || qLang === "en") fwd.set("lang", qLang);
+  var query = fwd.toString() ? "?" + fwd.toString() : "";
   var S = {
     en: { dear: "Dear ", title: "You're Invited", sub1: "You are invited to the following celebration. Tap a card to open it.", subN: "You are invited to the following celebrations. Tap a card to open it.", open: "Open →" },
     hi: { dear: "प्रिय ", title: "आप सादर आमंत्रित हैं", sub1: "आप निम्नलिखित समारोह में आमंत्रित हैं। खोलने के लिए कार्ड पर टैप करें।", subN: "आप निम्नलिखित समारोहों में आमंत्रित हैं। खोलने के लिए कार्ड पर टैप करें।", open: "खोलें →" }
   }[lang];
 
-  var inviteUrls = await Promise.all(data.items.map(function (it) { return inviteURL(it.c || {}); }));
+  var inviteUrls = await Promise.all(data.items.map(function (it) { return inviteURL(it.c || {}, query); }));
   var html = '<section class="g-head">';
   html += '<p class="g-om" lang="sa">॥ शुभ ॥</p>';
   if (guest) html += '<p class="g-dear">' + esc(S.dear) + esc(guest) + ",</p>";
@@ -77,12 +81,5 @@
   root.innerHTML = html;
   document.title = data.t || S.title;
   document.documentElement.lang = lang;
-
-  // Carry a personal ?to= name through to each invitation link.
-  if (guest) {
-    Array.prototype.forEach.call(root.querySelectorAll("a.g-card"), function (a) {
-      a.href = a.href.replace("#i=", "?to=" + encodeURIComponent(guest) + "#i=");
-    });
-  }
   })();
 })();

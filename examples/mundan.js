@@ -11,7 +11,6 @@ window.INVITE = {
     { title: "Bhoj", date: "Mon, 8 Feb", time: "1:00 PM" }
   ],
   venue: { name: "Har Ki Pauri", address: "Haridwar, Uttarakhand" },
-  rsvp: { whatsapp: "919876543210" },
   footer: "Please come and bless our child",
   contacts: [{ name: "Deepak Saini", phone: "+91 98765 43210" }]
 };

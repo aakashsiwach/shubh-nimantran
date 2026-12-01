@@ -130,40 +130,59 @@
       make.href = "https://github.com/aakashsiwach/shubh-nimantran";
     }
 
-    /* Load each sample, one at a time (each one sets window.INVITE) */
-    var html = "";
-    for (var i = 0; i < DESIGNS.length; i++) {
-      window.INVITE = null;
-      if (DESIGNS[i].catalog) {
-        html += card(DESIGNS[i], DESIGNS[i].config);
-      } else {
-        await loadScript("examples/" + (DESIGNS[i].id || DESIGNS[i].type) + ".js");
-        html += card(DESIGNS[i], window.INVITE || {});
-      }
-    }
+    /* Render catalog designs immediately while progressively loading sample scripts */
     var grid = document.getElementById("grid");
+    var html = "";
+    DESIGNS.forEach(function (d, i) {
+      if (d.catalog) html += card(d, d.config);
+      else html += '<span class="ex-slot" data-ex="' + i + '" hidden></span>';
+    });
     grid.innerHTML = html;
 
-    /* reveal on scroll */
-    var cards = Array.prototype.slice.call(grid.querySelectorAll(".card"));
-    if ("IntersectionObserver" in window) {
-      var io = new IntersectionObserver(function (es) {
-        es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
-      }, { threshold: 0.1 });
-      cards.forEach(function (c, k) { c.style.transitionDelay = (k % 3) * 0.08 + "s"; io.observe(c); });
-    } else cards.forEach(function (c) { c.classList.add("in"); });
+    var io = "IntersectionObserver" in window
+      ? new IntersectionObserver(function (es) {
+          es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+        }, { threshold: 0.1 })
+      : null;
+
+    function wireCard(el, k) {
+      if (io) { el.style.transitionDelay = (k % 3) * 0.08 + "s"; io.observe(el); }
+      else el.classList.add("in");
+    }
+    Array.prototype.forEach.call(grid.querySelectorAll(".card"), wireCard);
 
     /* filters */
     var chips = Array.prototype.slice.call(document.querySelectorAll(".chip"));
     var count = document.getElementById("count");
+    var currentFilter = "all";
     function apply(f) {
+      currentFilter = f;
       var n = 0;
-      cards.forEach(function (c) { var show = f === "all" || c.getAttribute("data-cat") === f; c.hidden = !show; if (show) { n++; c.classList.add("in"); } });
+      Array.prototype.forEach.call(grid.querySelectorAll(".card"), function (c) {
+        var show = f === "all" || c.getAttribute("data-cat") === f;
+        c.hidden = !show;
+        if (show) { n++; c.classList.add("in"); }
+      });
       chips.forEach(function (ch) { ch.setAttribute("aria-pressed", ch.getAttribute("data-f") === f ? "true" : "false"); });
       count.textContent = n + (n === 1 ? " design" : " designs");
     }
     chips.forEach(function (ch) { ch.addEventListener("click", function () { apply(ch.getAttribute("data-f")); }); });
     apply("all");
+
+    for (var i = 0; i < DESIGNS.length; i++) {
+      if (DESIGNS[i].catalog) continue;
+      window.INVITE = null;
+      await loadScript("examples/" + (DESIGNS[i].id || DESIGNS[i].type) + ".js");
+      var slot = grid.querySelector('.ex-slot[data-ex="' + i + '"]');
+      if (slot) {
+        var tmp = document.createElement("div");
+        tmp.innerHTML = card(DESIGNS[i], window.INVITE || {});
+        var node = tmp.firstElementChild;
+        slot.replaceWith(node);
+        wireCard(node, i);
+        apply(currentFilter);
+      }
+    }
   }
   start();
 })();

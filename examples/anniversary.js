@@ -11,7 +11,6 @@ window.INVITE = {
     { title: "Dinner", date: "Sat, 6 Mar", time: "8:30 PM", venue: "Banquet Hall" }
   ],
   venue: { name: "JW Marriott", address: "Senapati Bapat Road, Pune" },
-  rsvp: { whatsapp: "919876543210", by: "25th February 2027" },
   footer: "No gifts please — your presence is the gift",
   contacts: [{ name: "Neha", phone: "+91 98765 43210" }]
 };

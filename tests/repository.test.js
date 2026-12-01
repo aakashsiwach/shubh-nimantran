@@ -120,3 +120,210 @@ test("builder, invitation viewer and grouped viewer load the shared codec", () =
   assert.match(read("assets/js/app.js"), /SHUBH_LINK_CODEC\.decode/);
   assert.match(read("assets/js/group.js"), /SHUBH_LINK_CODEC\.decode/);
 });
+
+test("every template and type emblem exists in INVITE_ICONS", () => {
+  const context = { window: {} };
+  vm.runInNewContext(read("assets/js/icons.js"), context, { filename: "icons.js" });
+  vm.runInNewContext(read("assets/js/themes.js"), context, { filename: "themes.js" });
+  vm.runInNewContext(read("assets/js/template-catalog.js"), context, { filename: "template-catalog.js" });
+  const icon = context.window.INVITE_ICONS;
+  for (const [typeName, typeDef] of Object.entries(context.window.INVITE_TYPES)) {
+    assert.ok(typeDef.emblem === "om" || icon.has(typeDef.emblem), `Missing icon for type ${typeName}: ${typeDef.emblem}`);
+  }
+  for (const tpl of context.window.SHUBH_TEMPLATES) {
+    assert.ok(tpl.config.emblem === "om" || icon.has(tpl.config.emblem), `Missing icon for template ${tpl.id}: ${tpl.config.emblem}`);
+  }
+});
+
+test("all I18N keys referenced in app.js exist in English and Hindi dictionaries", () => {
+  const appSrc = read("assets/js/app.js");
+  const enMatch = /en:\s*\{([\s\S]*?)\n\s*\},/.exec(appSrc);
+  const hiMatch = /hi:\s*\{([\s\S]*?)\n\s*\}\s*\};/.exec(appSrc);
+  assert.ok(enMatch && hiMatch, "I18N dictionaries not found");
+  const keys = new Set([...appSrc.matchAll(/\bT\("([^"]+)"\)/g)].map((m) => m[1]));
+  assert.ok(keys.size > 0);
+  for (const k of keys) {
+    const keyRe = new RegExp(`\\b${k}\\s*:`);
+    assert.match(enMatch[1], keyRe, `Missing I18N.en key: ${k}`);
+    assert.match(hiMatch[1], keyRe, `Missing I18N.hi key: ${k}`);
+  }
+});
+
+test("examples contain no stale RSVP properties", () => {
+  for (const file of filesUnder("examples")) {
+    assert.doesNotMatch(read(file), /RSVP|rsvp/i, `${file} contains stale RSVP reference`);
+  }
+});
+
+test("builder lock, template update, hashchange preview, and video wrap guards are present", () => {
+  const builderSrc = read("assets/js/builder.js");
+  const appSrc = read("assets/js/app.js");
+  assert.match(builderSrc, /if\s*\(!state\.user\s*\|\|\s*!state\.unlocked\)\s*return renderLogin\(\)/);
+  assert.match(builderSrc, /openTemplateChooser\(card\.sub,\s*card\)/);
+  assert.match(appSrc, /addEventListener\("hashchange"/);
+  assert.match(appSrc, /qNow\.has\("template"\)/);
+  assert.match(appSrc, /location\.href\.replace\(\/\[\?#\]\.\*\$\/,\s*""\)/);
+
+  const drawn = [];
+  const mockCtx = {
+    measureText: (s) => ({ width: s.length * 10 }),
+    fillText: (line) => drawn.push(line),
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    fillRect: () => {}, beginPath: () => {}, roundRect: () => {}, stroke: () => {},
+    save: () => {}, restore: () => {}, translate: () => {}, rotate: () => {},
+    ellipse: () => {}, fill: () => {}, moveTo: () => {}, lineTo: () => {}
+  };
+  const noopEl = () => ({
+    value: "x", addEventListener: () => {}, appendChild: () => {},
+    getContext: () => mockCtx, width: 720, height: 1280
+  });
+  const vCtx = {
+    window: {},
+    document: { getElementById: noopEl, createElement: noopEl },
+    location: { search: "" },
+    URLSearchParams,
+    performance: { now: () => 0 },
+    requestAnimationFrame: () => 0
+  };
+  const videoSrc = read("assets/js/video.js").replace(
+    /\}\)\(\);\s*$/,
+    "window.__testWrap = wrap; })();"
+  );
+  vm.runInNewContext(videoSrc, vCtx, { filename: "video.js" });
+  vCtx.window.__testWrap("one two three four five six seven eight nine ten", 0, 0, 50, 20, 2);
+  assert.equal(drawn.length, 2);
+});
+
+test("builder loads Gemini assistant and calls v1/interactions with structured output", async () => {
+  assert.match(read("builder.html"), /assets\/js\/gemini-assistant\.js/);
+  assert.match(read("assets/js/builder.js"), /openGeminiAssistant/);
+
+  function createMemoryStorage() {
+    const map = new Map();
+    return {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k)
+    };
+  }
+
+  const sessionStorage = createMemoryStorage();
+  const localStorage = createMemoryStorage();
+  const context = {
+    window: { sessionStorage, localStorage },
+    URLSearchParams
+  };
+  vm.runInNewContext(read("assets/js/gemini-assistant.js"), context, { filename: "gemini-assistant.js" });
+  const gemini = context.window.SHUBH_GEMINI;
+  assert.ok(gemini);
+
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+
+  gemini.setStoredKey("test-key-session", false);
+  assert.deepEqual(clone(gemini.getStoredKey()), { key: "test-key-session", remembered: false });
+  assert.equal(localStorage.getItem("shubh.gemini.key.v1"), null);
+
+  gemini.setStoredKey("test-key-local", true);
+  assert.deepEqual(clone(gemini.getStoredKey()), { key: "test-key-local", remembered: true });
+  assert.equal(sessionStorage.getItem("shubh.gemini.key.v1"), null);
+
+  gemini.clearStoredKey();
+  assert.deepEqual(clone(gemini.getStoredKey()), { key: "", remembered: false });
+
+  await assert.rejects(() => gemini.generateInvitationCopy({ apiKey: "" }), /API key/i);
+
+  let capturedUrl = "";
+  let capturedInit = null;
+  const sampleDraft = {
+    topLine: "॥ श्री गणेशाय नमः ॥",
+    heroLabel: "Together with their families",
+    heading: "Shubh Vivah",
+    shloka: "मंगलम भगवान विष्णु",
+    invitationMessage: "We joyfully invite you to celebrate with us.",
+    invitationAfter: "Dinner to follow",
+    footer: "Your blessings are our greatest gift",
+    compliments: "Sharma & Mehta Families"
+  };
+
+  const result = await gemini.generateInvitationCopy({
+    apiKey: "AIzaFakeKey123",
+    mode: "draft",
+    language: "English",
+    tone: "Warm & Elegant",
+    occasionLabel: "Shaadi / Wedding",
+    card: {
+      sub: "shaadi",
+      data: {
+        parties: [{ role: "Groom", name: "Aarav" }, { role: "Bride", name: "Ananya" }],
+        place: "Jaipur"
+      }
+    },
+    fetchFn: async (url, init) => {
+      capturedUrl = url;
+      capturedInit = init;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: "v1_test",
+          model: "gemini-4-hydrogen",
+          status: "completed",
+          steps: [
+            { type: "thought", signature: "sig" },
+            { type: "model_output", content: [{ type: "text", text: JSON.stringify(sampleDraft) }] }
+          ]
+        })
+      };
+    }
+  });
+
+  assert.equal(capturedUrl, "https://generativelanguage.googleapis.com/v1/interactions");
+  assert.equal(capturedInit.method, "POST");
+  assert.equal(capturedInit.headers["x-goog-api-key"], "AIzaFakeKey123");
+  const reqBody = JSON.parse(capturedInit.body);
+  assert.equal(reqBody.model, "gemini-4-hydrogen");
+  assert.equal(reqBody.store, false);
+  assert.equal(reqBody.response_format.type, "text");
+  assert.equal(reqBody.response_format.mime_type, "application/json");
+  assert.deepEqual(clone(result.draft), sampleDraft);
+});
+
+test("wedding-invite page includes all 8 sections, empty artwork frames, petals, and Google Calendar link", () => {
+  const html = read("wedding-invite.html");
+  const css = read("assets/css/wedding-invite.css");
+  assert.match(html, /Cinzel\+Decorative/);
+  assert.match(html, /Cormorant\+Garamond/);
+  assert.match(css, /#fbf5e6/i);
+  assert.match(css, /aspect-ratio:\s*9\s*\/\s*16/);
+  for (const id of ["sec-ganesh", "sec-scroll", "sec-blessings", "sec-families", "sec-celebrations", "sec-shoot", "sec-rsvp", "sec-wishes", "sec-album", "sec-venue"]) {
+    assert.match(html, new RegExp(`id="${id}"`), `Missing section ${id}`);
+  }
+  assert.match(html, /Send Your Wishes/);
+  assert.match(html, /Share Your Photos/);
+  assert.match(html, /album-progress-bar/);
+  assert.match(html, /EMPTY ART FRAME/);
+  assert.match(html, /Open in Google Maps/);
+
+  const context = { window: {} };
+  vm.runInNewContext(read("assets/js/wedding-invite.js"), context, { filename: "wedding-invite.js" });
+  const mod = context.window.SHUBH_WEDDING_INVITE;
+  assert.ok(mod && mod.INVITE_DATA);
+  assert.deepEqual(Array.from(mod.INVITE_DATA.events.map((e) => e.name)), ["Mehndi", "Sangeet", "Haldi", "Shubh Vivah"]);
+  assert.deepEqual(
+    Array.from(mod.INVITE_DATA.events.map((e) => e.themeLabel)),
+    ["Shades of green", "Jewel tones", "Yellow and white", "Royal pastels"]
+  );
+  assert.match(read("assets/js/wedding-invite.js"), /class="event-slide"[\s\S]*dress-code-note/);
+  const calUrl = mod.buildGoogleCalendarUrl(mod.INVITE_DATA);
+  assert.match(calUrl, /calendar\.google\.com\/calendar\/render\?action=TEMPLATE/);
+  assert.match(calUrl, /20270221T133000Z/);
+  assert.match(calUrl, /Rambagh%20Palace/);
+  const mapsUrl = mod.buildGoogleMapsUrl(mod.INVITE_DATA);
+  assert.equal(mapsUrl, "https://www.google.com/maps/search/?api=1&query=Rambagh%20Palace%2C%20Jaipur");
+  const waUrl = mod.buildWhatsAppWishUrl("Riya", "Congratulations Vivek & Tanya!", mod.INVITE_DATA);
+  assert.match(waUrl, /^https:\/\/wa\.me\/919876500000\?text=/);
+  assert.match(decodeURIComponent(waUrl), /Riya/);
+  assert.match(decodeURIComponent(waUrl), /Congratulations Vivek & Tanya!/);
+  assert.match(read("assets/js/wedding-invite.js"), /launchPetals\(7000\)/);
+});

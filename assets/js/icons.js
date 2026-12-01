@@ -31,7 +31,20 @@ window.INVITE_ICONS = (function () {
     right: '<path d="M9 6l6 6-6 6"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     soundOn: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
-    soundOff: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>'
+    soundOff: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>',
+    flute: '<path d="M4 18 20 6"/><path d="M8.5 14.6l1.2 1.6M11.5 12.4l1.2 1.6M14.5 10.2l1.2 1.6"/><path d="M6 19.5c2-1 3.5-2.8 4-5"/>',
+    trishul: '<path d="M12 3v18M8 5c0 4 1.5 6 4 6s4-2 4-6"/><path d="M9 14h6M10 21h4"/>',
+    lotus: '<path d="M12 4c2.5 3.5 3 7.5 0 12-3-4.5-2.5-8.5 0-12z"/><path d="M12 16c-4.5-1-7.5-4-7-8.5 3.5 1 5.5 3.5 7 8.5z"/><path d="M12 16c4.5-1 7.5-4 7-8.5-3.5 1-5.5 3.5-7 8.5z"/><path d="M6 19h12"/>',
+    flower: '<circle cx="12" cy="12" r="2.4"/><path d="M12 4a2.5 2.5 0 0 1 2.2 3.8A2.5 2.5 0 0 1 19 10.5a2.5 2.5 0 0 1-1.8 4.2A2.5 2.5 0 0 1 13.5 19a2.5 2.5 0 0 1-4.5 0 2.5 2.5 0 0 1-3.7-4.3A2.5 2.5 0 0 1 5 10.5a2.5 2.5 0 0 1 4.8-2.7A2.5 2.5 0 0 1 12 4z"/>',
+    mandala: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3v4.5M12 16.5V21M3 12h4.5M16.5 12H21M5.6 5.6l3.2 3.2M15.2 15.2l3.2 3.2M5.6 18.4l3.2-3.2M15.2 8.8l3.2-3.2"/>',
+    shell: '<path d="M4 14a8 8 0 0 1 16 0c0 2.5-2 4-4 4H8c-2 0-4-1.5-4-4z"/><path d="M12 6v12M8 7.5l2 10.5M16 7.5l-2 10.5"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+    crown: '<path d="M3 18h18l-1.5-9-4.5 4-3-6-3 6-4.5-4z"/><path d="M5 20h14"/>',
+    balloon: '<ellipse cx="12" cy="9" rx="5.5" ry="6.5"/><path d="M12 15.5l-1.5 2h3z"/><path d="M12 17.5c0 2 1.5 2.5 0 4.5"/>',
+    bear: '<circle cx="7" cy="7" r="2.2"/><circle cx="17" cy="7" r="2.2"/><circle cx="12" cy="13" r="6"/><circle cx="10" cy="12" r=".7" fill="currentColor"/><circle cx="14" cy="12" r=".7" fill="currentColor"/><path d="M10.5 15.5c.8.6 2.2.6 3 0"/>',
+    crescent: '<path d="M15.5 4.5a7.5 7.5 0 1 0 4 13.8A6 6 0 1 1 15.5 4.5z"/><path d="M18 6v3M16.5 7.5h3"/>',
+    confetti: '<path d="M4 20l4-10 6 6z"/><path d="M13 6l2-2M17 10l3-1M16 14l2 2"/>',
+    house: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'
   };
   function icon(name, cls) {
     var body = p[name] || p.star;

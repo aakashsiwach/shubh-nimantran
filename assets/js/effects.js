@@ -116,9 +116,11 @@ window.InviteEffects = (function () {
   };
 
   function start(canvas, kinds) {
-    if (!canvas || !kinds || !kinds.length) return;
+    if (!canvas) return;
+    if (canvas._fxStop) { canvas._fxStop(); canvas._fxStop = null; }
+    if (!kinds || !kinds.length) return;
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    var ctx = canvas.getContext("2d"), w = 0, h = 0, parts = [], running = true;
+    var ctx = canvas.getContext("2d"), w = 0, h = 0, parts = [], running = true, destroyed = false, rafId = 0;
 
     function size() {
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -136,7 +138,7 @@ window.InviteEffects = (function () {
       });
     }
     function frame() {
-      if (!running) return;
+      if (!running || destroyed) { rafId = 0; return; }
       ctx.clearRect(0, 0, w, h);
       for (var i = 0; i < parts.length; i++) {
         var p = parts[i], K = p.k;
@@ -144,14 +146,26 @@ window.InviteEffects = (function () {
         if (K.dead(p, w, h)) { p.c = pick(K.colors); K.spawn(p, w, h, false); }
         K.draw(ctx, p);
       }
-      requestAnimationFrame(frame);
+      rafId = requestAnimationFrame(frame);
+    }
+    function onResize() { var ow = w; size(); if (Math.abs(ow - w) > 80) build(); }
+    function onVisibility() {
+      if (destroyed) return;
+      running = !document.hidden;
+      if (running && !rafId) rafId = requestAnimationFrame(frame);
     }
     size(); build();
-    window.addEventListener("resize", function () { var ow = w; size(); if (Math.abs(ow - w) > 80) build(); });
-    document.addEventListener("visibilitychange", function () {
-      running = !document.hidden; if (running) requestAnimationFrame(frame);
-    });
-    requestAnimationFrame(frame);
+    window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", onVisibility);
+    canvas._fxStop = function () {
+      destroyed = true; running = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", onVisibility);
+      ctx.clearRect(0, 0, w, h);
+    };
+    rafId = requestAnimationFrame(frame);
   }
 
   return { start: start, kinds: Object.keys(KINDS) };

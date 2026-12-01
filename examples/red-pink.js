@@ -37,7 +37,6 @@ window.INVITE = {
   ],
 
   venue: { name: "Rajputana Palace", address: "Amer Road, Jaipur, Rajasthan", mapLink: "" },
-  rsvp: { whatsapp: "919876543210", by: "10th December 2027" },
   footer: "Your presence and blessings are our greatest gift",
   compliments: "Singh & Verma Families"
 };

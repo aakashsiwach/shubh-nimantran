@@ -82,6 +82,9 @@ button { font-family: inherit; cursor: pointer; }
 /* form column */
 .form-col { display: grid; gap: 16px; min-width: 0; }
 .form-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.form-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-btn { border-color: var(--gold); color: var(--maroon); background: #fff9ec; }
+.ai-btn:hover { background: #fbeede; }
 .tag { display: inline-block; background: #fbeede; color: var(--gold-d); border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: 600; letter-spacing: .04em; }
 .cardname-in { display: block; margin-top: 6px; font-family: "Cinzel", serif; font-size: 20px; border: none; border-bottom: 1px solid var(--line); background: transparent; padding: 4px 2px; color: var(--maroon); width: 100%; max-width: 360px; }
 .cardname-in:focus { outline: none; border-color: var(--gold); }
@@ -170,3 +173,25 @@ button { font-family: inherit; cursor: pointer; }
 .tpl-swatch.motif-ram-sita::after { content: "🏹"; display: grid; place-items: center; height: 100%; font-size: 30px; }
 .tpl-swatch.motif-lakshmi, .tpl-swatch.motif-saraswati { background-image: radial-gradient(circle at 50% 35%,#E6C57B,transparent 48%),linear-gradient(145deg,#80602E,#251A0B); }
 .tpl-swatch.motif-lakshmi::after, .tpl-swatch.motif-saraswati::after { content: "🪷"; display: grid; place-items: center; height: 100%; font-size: 30px; }
+
+/* ---------------- Gemini assistant modal ---------------- */
+.ai-box { display: grid; gap: 12px; }
+.ai-intro { margin: 0; }
+.ai-key-box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fffdf8; }
+.ai-key-box summary { cursor: pointer; font-weight: 500; font-size: 14px; display: flex; align-items: center; justify-content: space-between; }
+.ai-key-inner { margin-top: 10px; display: grid; gap: 8px; }
+.ai-key-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ai-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.ai-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #e8f5e9; color: #1b5e20; }
+.ai-badge.warn { background: #fbeede; color: var(--gold-d); }
+.ai-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.ai-grid .fld { margin-top: 0; }
+.ai-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ai-result { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 10px; }
+.ai-res-h { margin: 0; font-family: "Cinzel", serif; font-size: 15px; color: var(--maroon); }
+.ai-fields { display: grid; gap: 10px; }
+.ai-field { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #fffdf8; display: grid; gap: 6px; }
+.ai-field-top { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--maroon); cursor: pointer; }
+.ai-field input[type="text"], .ai-field textarea { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; font-family: inherit; background: #fff; color: var(--ink); }
+.ai-field input[type="text"]:focus, .ai-field textarea:focus { outline: none; border-color: var(--gold); }
+.ai-apply-bar { display: flex; justify-content: flex-end; }

@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Wedding Invitation · V &amp; T</title>
+  <meta name="description" content="Mobile-first interactive Indian wedding invitation">
+  <meta name="theme-color" content="#fbf5e6">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Tiro+Devanagari+Hindi&display=swap">
+  <link rel="stylesheet" href="assets/css/wedding-invite.css">
+</head>
+<body>
+  <!-- Full-viewport petal burst canvas (triggered immediately when the scroll is tapped) -->
+  <canvas id="petal-canvas" class="petal-canvas" aria-hidden="true"></canvas>
+
+  <main class="invite-feed" id="invite-feed">
+
+    <!-- 1. SHRI GANESH CARD -->
+    <section class="card card--ganesh" id="sec-ganesh" aria-label="Shri Ganesh Blessing">
+      <div class="card-frame">
+        <div class="corner-slot anim-drop">
+          <div class="empty-art empty-art--compact" data-slot="ganesh-top-floral">
+            <span class="empty-tag">EMPTY ART FRAME · Top Floral Border (from Reference PDF)</span>
+          </div>
+        </div>
+
+        <p class="devanagari-mantra anim-rise" lang="sa">ॐ श्री गणेशाय नमः</p>
+
+        <div class="empty-art empty-art--hero anim-grow" data-slot="ganesh-art" id="slot-ganesh">
+          <span class="empty-tag">EMPTY ART FRAME · Shri Ganesh Artwork<br><small>Place extracted PDF cutout or upload image here</small></span>
+        </div>
+
+        <p class="shloka-words" id="shloka-words" lang="sa" aria-label="वक्रतुण्ड महाकाय सूर्यकोटि समप्रभ निर्विघ्नं कुरु मे देव सर्वकार्येषु सर्वदा"></p>
+
+        <p class="scroll-hint anim-rise">Scroll gently ↓</p>
+      </div>
+    </section>
+
+    <!-- 2. ROLLED PAPER SCROLL CARD (TAP TO UNROLL + PETALS + CALENDAR DATE) -->
+    <section class="card card--scroll" id="sec-scroll" aria-label="Wedding Invitation Scroll">
+      <div class="card-frame">
+        <div class="corner-slot anim-drop">
+          <div class="empty-art empty-art--compact" data-slot="scroll-top-floral">
+            <span class="empty-tag">EMPTY ART FRAME · Scroll Header Floral (from Reference PDF)</span>
+          </div>
+        </div>
+
+        <div class="scroll-stage anim-grow">
+          <div class="paper-scroll" id="paper-scroll" data-open="false">
+            <div class="scroll-rod scroll-rod--top" aria-hidden="true"></div>
+
+            <!-- Closed state: rolled paper showing monogram [V T] -->
+            <button type="button" class="scroll-closed" id="scroll-trigger" aria-expanded="false" aria-controls="scroll-open-body">
+              <span class="monogram-seal" id="monogram-text">V T</span>
+              <span class="tap-pill">Tap to unroll</span>
+            </button>
+
+            <!-- Unrolled state: Wedding Invitation, Groom & Bride, Calendar Date button, Venue -->
+            <div class="scroll-open" id="scroll-open-body" aria-hidden="true">
+              <p class="eyebrow">WEDDING INVITATION</p>
+              <h1 class="couple-names">
+                <span id="groom-name">Vivek</span>
+                <span class="amp">and</span>
+                <span id="bride-name">Tanya</span>
+              </h1>
+              <div class="gold-rule" aria-hidden="true"></div>
+
+              <button type="button" class="date-cal-btn" id="date-cal-btn" aria-haspopup="dialog">
+                <span class="date-cal-icon" aria-hidden="true">📅</span>
+                <span class="date-cal-text" id="wedding-date-label">21st Feb 2027, Sunday</span>
+                <span class="date-cal-sub">Tap date to add to Google Calendar</span>
+              </button>
+
+              <p class="scroll-venue" id="scroll-venue-label">Rambagh Palace, Jaipur</p>
+            </div>
+
+            <div class="scroll-rod scroll-rod--bottom" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="corner-slot anim-rise">
+          <div class="empty-art empty-art--compact" data-slot="scroll-bottom-floral">
+            <span class="empty-tag">EMPTY ART FRAME · Scroll Bottom Floral (from Reference PDF)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. BLESSINGS OF GRANDPARENTS -->
+    <section class="card card--blessings" id="sec-blessings" aria-label="With the blessings of">
+      <div class="card-frame">
+        <div class="empty-art empty-art--banner anim-drop" data-slot="blessings-top-art">
+          <span class="empty-tag">EMPTY ART FRAME · Blessings Motif (from Reference PDF)</span>
+        </div>
+
+        <p class="eyebrow anim-rise">WITH THE BLESSINGS OF</p>
+        <div class="blessings-list anim-rise" id="grandparents-list"></div>
+
+        <div class="empty-art empty-art--wide anim-grow" data-slot="blessings-bottom-art">
+          <span class="empty-tag">EMPTY ART FRAME · Botanical / Heritage Art (from Reference PDF)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. THE FAMILIES -->
+    <section class="card card--families" id="sec-families" aria-label="The Families">
+      <div class="card-frame">
+        <div class="empty-art empty-art--banner anim-drop" data-slot="families-top-art">
+          <span class="empty-tag">EMPTY ART FRAME · Family Crest / Floral (from Reference PDF)</span>
+        </div>
+
+        <p class="eyebrow anim-rise">THE FAMILIES</p>
+        <div class="families-grid anim-rise" id="parents-block"></div>
+
+        <p class="invite-bridge anim-rise">request the pleasure of your company &amp; blessings at the wedding of</p>
+
+        <h2 class="couple-names couple-names--md anim-grow" id="families-couple">Vivek &amp; Tanya</h2>
+
+        <div class="empty-art empty-art--compact anim-rise" data-slot="families-bottom-art">
+          <span class="empty-tag">EMPTY ART FRAME · Divider Flourish (from Reference PDF)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. THE CELEBRATIONS (HORIZONTAL SWIPE + TAP FULLSCREEN) -->
+    <section class="card card--celebrations" id="sec-celebrations" aria-label="The Celebrations">
+      <div class="card-frame card-frame--wide">
+        <div class="section-head anim-drop">
+          <p class="eyebrow">THE CELEBRATIONS</p>
+          <p class="section-sub">Swipe through the events · Tap any card for full screen</p>
+        </div>
+
+        <div class="carousel-wrap anim-grow">
+          <div class="swipe-row" id="events-row" role="region" aria-label="Wedding functions"></div>
+          <div class="carousel-controls">
+            <button type="button" class="nav-arrow" data-target="events-row" data-dir="-1" aria-label="Previous celebration">‹</button>
+            <div class="dots" id="events-dots" aria-hidden="true"></div>
+            <button type="button" class="nav-arrow" data-target="events-row" data-dir="1" aria-label="Next celebration">›</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. PRE-WEDDING SHOOT (HORIZONTAL SWIPE ROW OF PHOTOS / EMPTY FRAMES) -->
+    <section class="card card--shoot" id="sec-shoot" aria-label="Pre-wedding Shoot">
+      <div class="card-frame card-frame--wide">
+        <div class="section-head anim-drop">
+          <p class="eyebrow">PRE-WEDDING SHOOT</p>
+          <p class="section-sub">Swipe to view our moments</p>
+        </div>
+
+        <div class="carousel-wrap anim-grow">
+          <div class="swipe-row swipe-row--photos" id="photos-row" role="region" aria-label="Pre-wedding shoot gallery"></div>
+          <div class="carousel-controls">
+            <button type="button" class="nav-arrow" data-target="photos-row" data-dir="-1" aria-label="Previous photo">‹</button>
+            <div class="dots" id="photos-dots" aria-hidden="true"></div>
+            <button type="button" class="nav-arrow" data-target="photos-row" data-dir="1" aria-label="Next photo">›</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. RSVP -->
+    <section class="card card--rsvp" id="sec-rsvp" aria-label="RSVP">
+      <div class="card-frame">
+        <div class="empty-art empty-art--banner anim-drop" data-slot="rsvp-top-art">
+          <span class="empty-tag">EMPTY ART FRAME · RSVP Floral Accent (from Reference PDF)</span>
+        </div>
+
+        <p class="eyebrow anim-rise">RSVP</p>
+        <h2 class="section-title anim-rise">With Warm Regards</h2>
+        <p class="section-sub anim-rise">Kindly confirm your presence with our families</p>
+
+        <div class="rsvp-list anim-grow" id="rsvp-list"></div>
+
+        <div class="empty-art empty-art--compact anim-rise" data-slot="rsvp-bottom-art">
+          <span class="empty-tag">EMPTY ART FRAME · Footer Motif (from Reference PDF)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. SEND YOUR WISHES (WHATSAPP) -->
+    <section class="card card--wishes" id="sec-wishes" aria-label="Send your wishes">
+      <div class="card-frame">
+        <div class="empty-art empty-art--banner anim-drop" data-slot="wishes-top-art">
+          <span class="empty-tag">EMPTY ART FRAME · Wishes Floral Corner (from Reference PDF)</span>
+        </div>
+
+        <p class="eyebrow anim-rise" id="wishes-eyebrow">FOR VIVEK &amp; TANYA</p>
+        <h2 class="section-title anim-rise">Send Your Wishes</h2>
+
+        <form class="wishes-form anim-grow" id="wishes-form" novalidate>
+          <input class="wish-input" id="wish-name" type="text" maxlength="60" placeholder="Your name" aria-label="Your name" required>
+          <textarea class="wish-input wish-textarea" id="wish-message" rows="3" maxlength="320" placeholder="Write your blessings &amp; wishes..." aria-label="Your wishes" required></textarea>
+          <button type="submit" class="gold-btn" id="wish-send-btn">Send wishes on WhatsApp</button>
+          <p class="wish-err" id="wish-err" role="alert"></p>
+        </form>
+
+        <div class="wishes-feed anim-rise" id="wishes-feed" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 9. SHARE YOUR PHOTOS (GUEST PHOTO ALBUM) -->
+    <section class="card card--album" id="sec-album" aria-label="Share your photos">
+      <div class="card-frame">
+        <p class="eyebrow anim-drop" id="album-eyebrow">FOR VIVEK &amp; TANYA</p>
+        <h2 class="section-title anim-rise">Share Your Photos</h2>
+        <p class="section-sub anim-rise">Clicked a lovely moment of the couple? Add it to their wedding album</p>
+
+        <label class="album-dropzone anim-grow" id="album-dropzone" for="album-file-input">
+          <span class="album-cam" aria-hidden="true">📷</span>
+          <span class="album-drop-title">Tap to add photos of the couple</span>
+          <span class="album-drop-sub">or drop them here</span>
+          <input id="album-file-input" type="file" accept="image/*" multiple hidden>
+        </label>
+
+        <div class="album-progress-wrap" id="album-progress-wrap" hidden>
+          <div class="album-progress-bar"><div class="album-progress-fill" id="album-progress-fill"></div></div>
+          <span class="album-progress-text" id="album-progress-text" role="status" aria-live="polite"></span>
+        </div>
+
+        <div class="album-grid" id="album-grid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 10. VENUE + OPEN IN GOOGLE MAPS -->
+    <section class="card card--venue" id="sec-venue" aria-label="Venue">
+      <div class="card-frame">
+        <p class="eyebrow anim-drop">THE VENUE</p>
+        <h2 class="section-title anim-rise" id="venue-title">Rambagh Palace</h2>
+        <p class="venue-city anim-rise" id="venue-city">Bhawani Singh Road, Jaipur, Rajasthan</p>
+
+        <div class="empty-art empty-art--hero anim-grow" data-slot="venue-art">
+          <span class="empty-tag">EMPTY ART FRAME · Venue Illustration (from Reference PDF)<br><small>Place extracted PDF cutout here</small></span>
+        </div>
+
+        <a class="gold-btn anim-rise" id="maps-btn" href="https://www.google.com/maps/search/?api=1&amp;query=Rambagh+Palace%2C+Jaipur" target="_blank" rel="noopener noreferrer">
+          <span aria-hidden="true">📍</span>
+          <span>Open in Google Maps</span>
+        </a>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Full-screen modal for tapped celebration card & calendar chooser -->
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <button type="button" class="modal-close" id="modal-close" aria-label="Close">✕</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="assets/js/wedding-invite.js"></script>
+</body>
+</html>

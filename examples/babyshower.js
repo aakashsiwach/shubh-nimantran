@@ -12,7 +12,6 @@ window.INVITE = {
     { title: "Lunch", date: "Sun, 31 Jan", time: "1:30 PM" }
   ],
   venue: { name: "Patel Residence", address: "Satellite, Ahmedabad" },
-  rsvp: { whatsapp: "919876543210" },
   footer: "With love, the Patel Family",
   contacts: [{ name: "Kavita Patel", phone: "+91 98765 43210" }]
 };

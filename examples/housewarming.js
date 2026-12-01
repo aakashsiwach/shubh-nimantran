@@ -13,7 +13,6 @@ window.INVITE = {
     { title: "Lunch (Bhoj)", date: "Fri, 5 Feb", time: "1:00 PM" }
   ],
   venue: { name: "Flat 1204, Tower B, Green Heights", address: "Sector 150, Noida" },
-  rsvp: { whatsapp: "919876543210" },
   footer: "Please bless our new home",
   contacts: [{ name: "Amit Gupta", phone: "+91 98765 43210" }]
 };
