@@ -53,6 +53,7 @@ module.exports = async function handler(req, res) {
 
     res.status(405).json({ error: "Method not allowed." });
   } catch (err) {
-    res.status(500).json({ error: err && err.message ? err.message : "Database error." });
+    console.error("[wishes-api] request failed:", err);
+    res.status(500).json({ error: "Internal server error." });
   }
 };
