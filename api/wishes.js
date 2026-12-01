@@ -1,15 +1,14 @@
 const { queryNeon } = require("./_neon");
-const { parseBody, cleanSlug } = require("./_validate");
+const { parseBody, cleanSlug, setHeaderSafe, applyCors } = require("./_validate");
 const { checkPersistentRateLimit } = require("./_rate-limit");
 
-function setHeader(res, name, value) {
-  if (typeof res.setHeader === "function") res.setHeader(name, value);
-}
+const SHOWCASE_SLUGS = new Set(["vivek-tanya-2027"]);
 
 module.exports = async (req, res) => {
-  setHeader(res, "Access-Control-Allow-Origin", "*");
-  setHeader(res, "Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  setHeader(res, "Access-Control-Allow-Headers", "Content-Type");
+  const originOk = applyCors(req, res, "GET, POST, OPTIONS", "Content-Type");
+  if (!originOk && req.method !== "GET") {
+    return res.status(403).json({ error: "Cross-origin request denied." });
+  }
 
   if (req.method === "OPTIONS") return res.status(200).end();
 
@@ -30,7 +29,7 @@ module.exports = async (req, res) => {
         "SELECT id, guest_name, message, created_at FROM guest_wishes WHERE invite_slug = $1 AND status = 'approved' ORDER BY created_at DESC LIMIT 80",
         [slug]
       );
-      setHeader(res, "Cache-Control", "public, max-age=10, stale-while-revalidate=30");
+      setHeaderSafe(res, "Cache-Control", "public, max-age=5, must-revalidate");
       return res.status(200).json({ wishes: out.rows });
     }
 
@@ -41,7 +40,7 @@ module.exports = async (req, res) => {
         windowMs: 60_000
       });
       if (!rate.allowed) {
-        setHeader(res, "Retry-After", String(rate.retryAfterSec));
+        setHeaderSafe(res, "Retry-After", String(rate.retryAfterSec));
         return res.status(429).json({ error: "Please wait a minute before posting another blessing." });
       }
 
@@ -54,12 +53,14 @@ module.exports = async (req, res) => {
         return res.status(400).json({ error: "slug, guestName, and message are required." });
       }
 
-      const parent = await queryNeon(
-        "SELECT slug FROM invitations WHERE slug = $1 AND is_published = true LIMIT 1",
-        [slug]
-      );
-      if (!parent.rows.length) {
-        return res.status(404).json({ error: "Invitation not found." });
+      if (!SHOWCASE_SLUGS.has(slug)) {
+        const parent = await queryNeon(
+          "SELECT slug FROM invitations WHERE slug = $1 AND is_published = true LIMIT 1",
+          [slug]
+        );
+        if (!parent.rows.length) {
+          return res.status(404).json({ error: "Invitation not found." });
+        }
       }
 
       const inserted = await queryNeon(
@@ -68,6 +69,7 @@ module.exports = async (req, res) => {
       );
       const row = (inserted.rows && inserted.rows[0]) || {};
 
+      setHeaderSafe(res, "Cache-Control", "no-store");
       return res.status(201).json({
         ok: true,
         wish: {

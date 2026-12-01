@@ -1,12 +1,8 @@
 const { queryNeon } = require("./_neon");
-const { parseBody, cleanSlug, verifyToken } = require("./_validate");
+const { parseBody, cleanSlug, verifyToken, setHeaderSafe, applyCors } = require("./_validate");
 const { checkPersistentRateLimit } = require("./_rate-limit");
 
 const VALID_ATTENDING = new Set(["yes", "no", "maybe"]);
-
-function setHeader(res, name, value) {
-  if (typeof res.setHeader === "function") res.setHeader(name, value);
-}
 
 function cleanPhone(raw) {
   return String(raw || "").replace(/[^\d+\-\s()]/g, "").trim().slice(0, 30);
@@ -21,9 +17,10 @@ function cleanEvents(raw) {
 }
 
 module.exports = async (req, res) => {
-  setHeader(res, "Access-Control-Allow-Origin", "*");
-  setHeader(res, "Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  setHeader(res, "Access-Control-Allow-Headers", "Content-Type, X-Edit-Token");
+  const originOk = applyCors(req, res, "GET, POST, OPTIONS", "Content-Type, X-Edit-Token");
+  if (!originOk) {
+    return res.status(403).json({ error: "Cross-origin request denied." });
+  }
 
   if (req.method === "OPTIONS") return res.status(200).end();
 
@@ -40,13 +37,13 @@ module.exports = async (req, res) => {
       if (!slug) {
         return res.status(400).json({ error: "Valid slug query parameter required." });
       }
-      const candidateToken = String(req.headers["x-edit-token"] || "").trim();
+      const candidateToken = String((req.headers && req.headers["x-edit-token"]) || "").trim();
       if (!candidateToken) {
         return res.status(403).json({ error: "Host X-Edit-Token header is required to view RSVPs." });
       }
 
       const inv = await queryNeon(
-        "SELECT COALESCE(edit_token_hash, config->>'_editTokenHash') AS token_hash FROM invitations WHERE slug = $1 LIMIT 1",
+        "SELECT COALESCE(edit_token_hash, config->>'_editTokenHash') AS token_hash FROM invitations WHERE slug = $1 AND is_published = true LIMIT 1",
         [slug]
       );
       if (!inv.rows.length) {
@@ -79,7 +76,7 @@ module.exports = async (req, res) => {
         }
       }
 
-      setHeader(res, "Cache-Control", "no-store");
+      setHeaderSafe(res, "Cache-Control", "no-store");
       return res.status(200).json({
         ok: true,
         slug,
@@ -101,7 +98,7 @@ module.exports = async (req, res) => {
         windowMs: 60_000
       });
       if (!rate.allowed) {
-        setHeader(res, "Retry-After", String(rate.retryAfterSec));
+        setHeaderSafe(res, "Retry-After", String(rate.retryAfterSec));
         return res.status(429).json({ error: "Too many RSVP requests. Please wait a minute." });
       }
 

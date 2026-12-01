@@ -228,3 +228,4 @@ button { font-family: inherit; cursor: pointer; }
 .rsvp-list { display: grid; gap: 8px; max-height: 300px; overflow: auto; }
 .rsvp-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; }
 .rsvp-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.form-err:empty { display: none; }

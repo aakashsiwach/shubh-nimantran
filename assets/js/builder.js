@@ -945,7 +945,7 @@
         '<form class="ai-box">' +
           '<p class="muted sm">Save this invitation in Neon DB to share a clean short link instead of a long fragment URL.</p>' +
           '<label class="fld"><span class="fld-l">Short link slug</span>' +
-            '<input id="short-slug" type="text" required value="' + esc(card.slug || defaultSlug) + '" pattern="[a-zA-Z0-9-]+">' +
+            '<input id="short-slug" type="text" required value="' + esc(card.slug || defaultSlug) + '" pattern="[a-zA-Z0-9\\-]+">' +
           "</label>" +
           '<label class="fld"><span class="fld-l">Host recovery key (required only when updating an existing slug from another browser)</span>' +
             '<input id="short-token-in" type="password" autocomplete="off" placeholder="Optional unless updating from another device" value="' + esc(card.editToken || "") + '">' +
@@ -961,6 +961,7 @@
         var typedToken = $("#short-token-in", form).value.trim();
         var err = $("#short-err", form);
         var btn = $("#short-go", form);
+        if (btn.disabled) return;
         if (!slug || slug.length < 2) { err.textContent = "Enter a valid slug (at least 2 characters)."; return; }
         err.textContent = ""; btn.disabled = true; btn.textContent = "Saving…";
         try {

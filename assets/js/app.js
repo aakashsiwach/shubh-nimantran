@@ -684,7 +684,7 @@
         var attending = $("#rsvp-attending", rsvpForm).value;
         var guestCount = Number($("#rsvp-count", rsvpForm).value || 1);
         var dietaryNote = ($("#rsvp-note", rsvpForm).value || "").trim();
-        if (guestName.length < 2) return;
+        if (btn.disabled || guestName.length < 2) return;
         btn.disabled = true; btn.textContent = T("rsvpSending"); st.textContent = ""; st.classList.remove("err");
         try {
           var res = await fetch("/api/rsvp", {
@@ -892,6 +892,7 @@
     if (slug && /^[a-z0-9-]+$/i.test(slug) && /^https?:$/i.test(location.protocol)) {
       try {
         var dbRes = await fetch("/api/invitations?slug=" + encodeURIComponent(slug));
+        var ct = (dbRes.headers && dbRes.headers.get("content-type")) || "";
         if (dbRes.ok) {
           var dbJson = await dbRes.json();
           if (dbJson && dbJson.invitation && dbJson.invitation.config) {
@@ -899,6 +900,9 @@
             await start();
             return;
           }
+        } else if (dbRes.status === 404 && /json/i.test(ct)) {
+          showProblem("This short invitation link was not found or has been removed. Ask the host to share it again.");
+          return;
         }
       } catch (e) {}
     }

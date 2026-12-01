@@ -5,7 +5,9 @@ const {
   cleanSlug,
   hashToken,
   verifyToken,
-  validateInviteConfig
+  validateInviteConfig,
+  setHeaderSafe,
+  applyCors
 } = require("./_validate");
 const { checkPersistentRateLimit } = require("./_rate-limit");
 
@@ -17,14 +19,11 @@ function sanitizePublicConfig(config) {
   return clone;
 }
 
-function setHeader(res, name, value) {
-  if (typeof res.setHeader === "function") res.setHeader(name, value);
-}
-
 module.exports = async (req, res) => {
-  setHeader(res, "Access-Control-Allow-Origin", "*");
-  setHeader(res, "Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
-  setHeader(res, "Access-Control-Allow-Headers", "Content-Type, X-Edit-Token");
+  const originOk = applyCors(req, res, "GET, POST, PUT, DELETE, OPTIONS", "Content-Type, X-Edit-Token");
+  if (!originOk && req.method !== "GET") {
+    return res.status(403).json({ error: "Cross-origin request denied." });
+  }
 
   if (req.method === "OPTIONS") return res.status(200).end();
 
@@ -48,7 +47,7 @@ module.exports = async (req, res) => {
         return res.status(404).json({ error: "Invitation not found." });
       }
       const row = out.rows[0];
-      setHeader(res, "Cache-Control", "public, max-age=15, stale-while-revalidate=60");
+      setHeaderSafe(res, "Cache-Control", "public, max-age=0, must-revalidate");
       return res.status(200).json({
         invitation: {
           ...row,
@@ -64,7 +63,7 @@ module.exports = async (req, res) => {
         windowMs: 60_000
       });
       if (!rate.allowed) {
-        setHeader(res, "Retry-After", String(rate.retryAfterSec));
+        setHeaderSafe(res, "Retry-After", String(rate.retryAfterSec));
         return res.status(429).json({ error: "Too many save requests. Please wait a minute." });
       }
 
@@ -131,7 +130,7 @@ module.exports = async (req, res) => {
         windowMs: 60_000
       });
       if (!rate.allowed) {
-        setHeader(res, "Retry-After", String(rate.retryAfterSec));
+        setHeaderSafe(res, "Retry-After", String(rate.retryAfterSec));
         return res.status(429).json({ error: "Too many update requests. Please wait a minute." });
       }
 
@@ -189,11 +188,41 @@ module.exports = async (req, res) => {
         [slug, title, JSON.stringify(safeConfig), expectedHash]
       );
 
+      setHeaderSafe(res, "Cache-Control", "no-store");
       return res.status(200).json({
         ok: true,
         slug,
         shortUrl: `/?slug=${encodeURIComponent(slug)}`
       });
+    }
+
+    if (req.method === "DELETE") {
+      const body = parseBody(req);
+      const slug = cleanSlug((req.query && req.query.slug) || body.slug);
+      if (!slug) {
+        return res.status(400).json({ error: "Valid slug is required." });
+      }
+      const candidateToken = String((req.headers && req.headers["x-edit-token"]) || body.editToken || "").trim();
+      if (!candidateToken) {
+        return res.status(403).json({ error: "Host X-Edit-Token is required to delete this invitation." });
+      }
+      const existing = await queryNeon(
+        "SELECT id, COALESCE(edit_token_hash, config->>'_editTokenHash') AS token_hash FROM invitations WHERE slug = $1 LIMIT 1",
+        [slug]
+      );
+      if (!existing.rows.length) {
+        return res.status(404).json({ error: "Invitation not found." });
+      }
+      const expectedHash = existing.rows[0].token_hash;
+      if (!expectedHash || !verifyToken(candidateToken, expectedHash)) {
+        return res.status(403).json({ error: "Invalid editToken for this short link slug." });
+      }
+      await queryNeon(
+        "UPDATE invitations SET is_published = false, updated_at = NOW() WHERE slug = $1",
+        [slug]
+      );
+      setHeaderSafe(res, "Cache-Control", "no-store");
+      return res.status(200).json({ ok: true, unpublished: slug });
     }
 
     return res.status(405).json({ error: "Method not allowed." });

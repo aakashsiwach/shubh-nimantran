@@ -83,11 +83,50 @@ function validateInviteConfig(rawCfg) {
   return cfg;
 }
 
+function setHeaderSafe(res, name, value) {
+  if (res && typeof res.setHeader === "function") res.setHeader(name, value);
+}
+
+function isAllowedOrigin(origin, hostHeader) {
+  var raw = String(origin || "").trim();
+  if (!raw) return true;
+  var parsed;
+  try { parsed = new URL(raw); } catch (e) { return false; }
+  var hostname = parsed.hostname.toLowerCase();
+  var protocol = parsed.protocol;
+  if (protocol !== "https:" && protocol !== "http:") return false;
+
+  if (hostHeader && parsed.host.toLowerCase() === String(hostHeader).toLowerCase()) return true;
+  if (hostname === "localhost" || hostname === "127.0.0.1") return true;
+  if (hostname === "aakashsiwach.github.io") return true;
+  if (hostname.endsWith(".vercel.app") && protocol === "https:") return true;
+  if (hostname.endsWith(".onrender.com") && protocol === "https:") return true;
+
+  var extra = String(process.env.ALLOWED_ORIGINS || "").split(",").map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
+  return extra.indexOf(raw.toLowerCase()) > -1;
+}
+
+function applyCors(req, res, methods, allowHeaders) {
+  var origin = req && req.headers && req.headers.origin;
+  var host = req && req.headers && req.headers.host;
+  var allowed = isAllowedOrigin(origin, host);
+  if (origin && allowed) {
+    setHeaderSafe(res, "Access-Control-Allow-Origin", origin);
+    setHeaderSafe(res, "Vary", "Origin");
+  }
+  setHeaderSafe(res, "Access-Control-Allow-Methods", methods || "GET, POST, OPTIONS");
+  setHeaderSafe(res, "Access-Control-Allow-Headers", allowHeaders || "Content-Type");
+  return allowed;
+}
+
 module.exports = {
   parseBody: parseBody,
   cleanSlug: cleanSlug,
   hashToken: hashToken,
   verifyToken: verifyToken,
   isSafeUrl: isSafeUrl,
-  validateInviteConfig: validateInviteConfig
+  validateInviteConfig: validateInviteConfig,
+  setHeaderSafe: setHeaderSafe,
+  isAllowedOrigin: isAllowedOrigin,
+  applyCors: applyCors
 };

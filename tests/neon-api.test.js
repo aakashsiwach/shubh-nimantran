@@ -124,7 +124,7 @@ test("invitations, wishes, and rsvp handlers enforce auth, validation, parent ch
     }
     if (/SELECT id, slug, title, config, updated_at FROM invitations/i.test(query)) {
       const row = invStore.get(params[0]);
-      return { ok: true, status: 200, json: async () => ({ rows: row ? [row] : [] }) };
+      return { ok: true, status: 200, json: async () => ({ rows: (row && row.is_published !== false) ? [row] : [] }) };
     }
     if (/SELECT id FROM invitations WHERE slug = \$1/i.test(query)) {
       const row = invStore.get(params[0]);
@@ -151,6 +151,11 @@ test("invitations, wishes, and rsvp handlers enforce auth, validation, parent ch
         edit_token_hash: params[4],
         updated_at: new Date().toISOString()
       });
+      return { ok: true, status: 200, json: async () => ({ rows: [] }) };
+    }
+    if (/UPDATE invitations SET is_published = false/i.test(query)) {
+      const row = invStore.get(params[0]);
+      if (row) row.is_published = false;
       return { ok: true, status: 200, json: async () => ({ rows: [] }) };
     }
     if (/UPDATE invitations/i.test(query)) {
@@ -314,8 +319,60 @@ test("invitations, wishes, and rsvp handlers enforce auth, validation, parent ch
     assert.equal(rsvpHostGet.payload.summary.attendingGuests, 4);
     assert.equal(rsvpHostGet.payload.responses.length, 1);
 
-    // 8. Check server.js registers /api/rsvp
+    // 8. Showcase slug wish works cleanly without DB parent lookup
+    const demoWish = mockRes();
+    await wishesHandler({
+      method: "POST",
+      headers: { "x-forwarded-for": "10.0.0.4" },
+      body: { slug: "vivek-tanya-2027", guestName: "Meera", message: "Lovely invite!" }
+    }, demoWish);
+    assert.equal(demoWish.statusCode, 201);
+
+    // 9. CORS blocks untrusted cross-origin writes with 403 and echoes trusted origins
+    const evilOriginRes = mockRes();
+    await rsvpHandler({
+      method: "POST",
+      headers: { origin: "https://evil.example", "x-forwarded-for": "10.0.0.5" },
+      body: { slug: "aarav-ananya-2027", guestName: "Evil", attending: "yes" }
+    }, evilOriginRes);
+    assert.equal(evilOriginRes.statusCode, 403);
+
+    const trustedCorsRes = mockRes();
+    await invitationsHandler({
+      method: "OPTIONS",
+      headers: { origin: "https://shubh-nimantran-ashen.vercel.app" }
+    }, trustedCorsRes);
+    assert.equal(trustedCorsRes.statusCode, 200);
+    assert.equal(trustedCorsRes.headers["access-control-allow-origin"], "https://shubh-nimantran-ashen.vercel.app");
+
+    // 10. DELETE /api/invitations requires valid Host Key and unpublishes slug
+    const badDel = mockRes();
+    await invitationsHandler({
+      method: "DELETE",
+      headers: { "x-edit-token": "wrong-token-123456" },
+      query: { slug: "aarav-ananya-2027" }
+    }, badDel);
+    assert.equal(badDel.statusCode, 403);
+
+    const okDel = mockRes();
+    await invitationsHandler({
+      method: "DELETE",
+      headers: { "x-edit-token": hostToken },
+      query: { slug: "aarav-ananya-2027" }
+    }, okDel);
+    assert.equal(okDel.statusCode, 200);
+
+    const afterDelGet = mockRes();
+    await invitationsHandler({ method: "GET", query: { slug: "aarav-ananya-2027" } }, afterDelGet);
+    assert.equal(afterDelGet.statusCode, 404);
+
+    // 11. Verify server.js registers /api/rsvp + builder short-slug pattern compiles under Unicode v-flag regex
     assert.match(readServer(), /\/api\/rsvp/);
+    const builderSrc = require("node:fs").readFileSync(path.resolve(__dirname, "..", "assets", "js", "builder.js"), "utf8");
+    const patMatch = builderSrc.match(/id="short-slug"[^>]*pattern="([^"]+)"/);
+    assert.ok(patMatch, "short-slug input should have pattern attribute");
+    const domPattern = JSON.parse('"' + patMatch[1] + '"');
+    assert.doesNotThrow(() => new RegExp(domPattern, "v"));
   } finally {
     rl.resetRateLimits();
     global.fetch = origFetch;

@@ -48,6 +48,7 @@ function readRequestBody(req) {
 function wrapRes(res) {
   var statusCode = 200;
   return {
+    setHeader: function (k, v) { res.setHeader(k, v); },
     status: function (code) { statusCode = code; return this; },
     json: function (payload) {
       res.writeHead(statusCode, {
@@ -55,6 +56,12 @@ function wrapRes(res) {
         "X-Content-Type-Options": "nosniff"
       });
       res.end(JSON.stringify(payload));
+      return this;
+    },
+    end: function (body) {
+      if (!res.headersSent) res.writeHead(statusCode);
+      res.end(body || "");
+      return this;
     }
   };
 }
@@ -64,6 +71,10 @@ function setSecurityHeaders(res) {
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), geolocation=(), microphone=()");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; connect-src 'self' https://generativelanguage.googleapis.com; frame-ancestors 'self';"
+  );
 }
 
 async function handleRequest(req, res) {
@@ -75,7 +86,7 @@ async function handleRequest(req, res) {
     var query = {};
     urlObj.searchParams.forEach(function (v, k) { query[k] = v; });
     var rawBody = "";
-    if (req.method === "POST" || req.method === "PUT" || req.method === "PATCH") {
+    if (req.method === "POST" || req.method === "PUT" || req.method === "PATCH" || req.method === "DELETE") {
       try { rawBody = await readRequestBody(req); }
       catch (e) { wrapRes(res).status(413).json({ error: "Payload too large." }); return; }
     }
