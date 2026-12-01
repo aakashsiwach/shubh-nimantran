@@ -219,3 +219,12 @@ button { font-family: inherit; cursor: pointer; }
 @keyframes aiOrbit { 0% { transform: rotate(0deg) translateX(5px) rotate(0deg); } 100% { transform: rotate(360deg) translateX(5px) rotate(-360deg); } }
 @keyframes aiTwinkle { 0%,100% { opacity: .45; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.08); } }
 @keyframes aiBloom { from { transform: scale(.9); } to { transform: scale(1.08); } }
+.cloud-actions { display: grid; gap: 6px; margin-top: 8px; }
+.cloud-actions [hidden] { display: none; }
+.rsvp-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.rsvp-stat { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: #fffdf8; text-align: center; }
+.rsvp-stat strong { display: block; font-family: "Cinzel", serif; font-size: 20px; color: var(--maroon); }
+.rsvp-stat span { font-size: 12px; color: var(--muted); }
+.rsvp-list { display: grid; gap: 8px; max-height: 300px; overflow: auto; }
+.rsvp-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; }
+.rsvp-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

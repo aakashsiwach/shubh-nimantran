@@ -5,6 +5,7 @@
   "description": "Static invitation website builder for Indian celebrations",
   "scripts": {
     "start": "node server.js",
+    "migrate": "node scripts/migrate.js",
     "test": "node --test"
   },
   "engines": { "node": ">=20" }

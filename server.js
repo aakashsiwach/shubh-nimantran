@@ -21,7 +21,8 @@ var MIME = {
 var API_ROUTES = {
   "/api/health": require("./api/health"),
   "/api/invitations": require("./api/invitations"),
-  "/api/wishes": require("./api/wishes")
+  "/api/wishes": require("./api/wishes"),
+  "/api/rsvp": require("./api/rsvp")
 };
 
 function readRequestBody(req) {

@@ -252,7 +252,8 @@
       { k: "gateAnim", label: "Opening style", type: "select", opts: ["Keep theme", "Royal Palace Gate", "Bhagwan Darshan Entry", "Royal Scroll Unroll", "Lotus Bloom Reveal", "Doli (palanquin)", "Doors", "Curtain lift", "Unfold", "Fade", "Zoom"], help: "How the opening screen reveals the invitation." },
       { k: "bgfx", label: "Background motion", type: "select", opts: ["On", "Off"], help: "Subtle drifting glow behind the opening." },
       { k: "density", label: "Page length", type: "select", opts: ["Compact (less scrolling)", "Standard (more spacing)"], help: "Compact is the default — tighter spacing so guests scroll less." },
-      { k: "map", label: "Map link", type: "select", opts: ["Show map link", "Hide map link"], help: "A tappable link that opens the venue in Google Maps (uses the Maps link you paste above, or the address)." }
+      { k: "map", label: "Map link", type: "select", opts: ["Show map link", "Hide map link"], help: "A tappable link that opens the venue in Google Maps (uses the Maps link you paste above, or the address)." },
+      { k: "rsvpMode", label: "Guest RSVP (Neon DB)", type: "select", opts: ["Off", "Collect guest RSVPs (Neon DB)"], help: "Adds an online RSVP form when saved as a short cloud link (?slug=...)." }
     ] }
   ];
 
@@ -357,6 +358,7 @@
         if (f.k === "bgfx") { if (/off/i.test(val)) cfg.bgfx = "off"; return; }
         if (f.k === "density") { cfg.density = /comfort|standard/i.test(val) ? "comfortable" : "compact"; return; }
         if (f.k === "map") { if (/hide/i.test(val)) cfg.map = "none"; return; }
+        if (f.k === "rsvpMode") { if (/collect|neon/i.test(val)) cfg.rsvp = true; return; }
         if (f.k === "bg") { if (/light|cream/i.test(val)) cfg.palette = "ivory"; else if (/rich|dark/i.test(val)) cfg._darkBg = true; return; }
         if (f.k === "emblem") { var em = { "Ganesha": "ganesh", "Om (ॐ)": "om", "Diya": "diya", "Ring": "ring", "Kalash": "kalash", "Heart": "heart", "Star": "star" }[val]; if (em) cfg.emblem = em; return; }
         if (f.k === "arch") { if (/temple|arch/i.test(val) && !/no/i.test(val)) cfg._arch = true; return; }
@@ -701,7 +703,13 @@
           '<button class="btn sm" id="openfull" type="button">Open full</button>' +
           '<button class="btn sm solid" id="copyone" type="button">Copy link</button>' +
         "</div>" +
-        (state.neonAvailable ? '<button class="btn sm wide ghost" id="saveshort" type="button">Save short cloud link (Neon DB)</button>' : "") +
+        (state.neonAvailable ? (function () {
+          var ac = currentCard();
+          return '<div class="cloud-actions">' +
+            '<button class="btn sm wide ghost" id="saveshort" type="button">' + (ac && ac.slug && ac.cloudSaved ? "Update short cloud link (Neon DB)" : "Save short cloud link (Neon DB)") + "</button>" +
+            '<button class="btn sm wide ghost" id="viewrsvps" type="button"' + (ac && ac.slug && ac.editToken ? "" : " hidden") + ">View guest RSVPs</button>" +
+          "</div>";
+        })() : "") +
         '<div id="sets"></div>' +
       "</section>"
     );
@@ -722,6 +730,8 @@
     $("#copyone").addEventListener("click", async function () { var c = currentCard(); if (c) copyLink(await cardURL(c)); });
     var shortBtn = $("#saveshort");
     if (shortBtn) shortBtn.addEventListener("click", function () { openSaveShortModal(); });
+    var rsvpBtn = $("#viewrsvps");
+    if (rsvpBtn) rsvpBtn.addEventListener("click", function () { openRsvpSummaryModal(); });
 
     renderRail();
     renderForm();
@@ -740,7 +750,7 @@
           '<button class="rail-del" title="Remove" aria-label="Remove">✕</button>' +
         "</div>"
       );
-      $(".rail-pick", item).addEventListener("click", function () { state.cid = card.id; renderRail(); renderForm(); refreshPreview(); });
+      $(".rail-pick", item).addEventListener("click", function () { state.cid = card.id; syncCloudButtons(); renderRail(); renderForm(); refreshPreview(); });
       $(".rail-del", item).addEventListener("click", function () {
         if (!confirm("Remove “" + cardLabel(card) + "” from this set?")) return;
         p.cards = p.cards.filter(function (c) { return c.id !== card.id; });
@@ -916,65 +926,126 @@
     box.appendChild(add);
   }
 
+  function syncCloudButtons() {
+    var ac = currentCard();
+    var sb = $("#saveshort");
+    if (sb) sb.textContent = (ac && ac.slug && ac.cloudSaved) ? "Update short cloud link (Neon DB)" : "Save short cloud link (Neon DB)";
+    var rb = $("#viewrsvps");
+    if (rb) rb.hidden = !(ac && ac.slug && ac.editToken);
+  }
+
   function openSaveShortModal() {
     var card = currentCard();
     if (!card) return;
     var cfg = buildConfig(card);
     var defaultSlug = (card.name || cfg.heading || "invite").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") + "-" + card.id.slice(-4);
     modal("Save short cloud link", function (body) {
+      var isExisting = Boolean(card.cloudSaved && card.slug && card.editToken);
       var form = el(
         '<form class="ai-box">' +
           '<p class="muted sm">Save this invitation in Neon DB to share a clean short link instead of a long fragment URL.</p>' +
           '<label class="fld"><span class="fld-l">Short link slug</span>' +
             '<input id="short-slug" type="text" required value="' + esc(card.slug || defaultSlug) + '" pattern="[a-zA-Z0-9-]+">' +
           "</label>" +
+          '<label class="fld"><span class="fld-l">Host recovery key (required only when updating an existing slug from another browser)</span>' +
+            '<input id="short-token-in" type="password" autocomplete="off" placeholder="Optional unless updating from another device" value="' + esc(card.editToken || "") + '">' +
+          "</label>" +
           '<p class="form-err" id="short-err"></p>' +
-          '<div class="ai-apply-bar"><button class="btn solid" id="short-go" type="submit">Save &amp; copy link</button></div>' +
+          '<div class="ai-apply-bar"><button class="btn solid" id="short-go" type="submit">' + (isExisting ? "Update &amp; copy link" : "Save &amp; copy link") + "</button></div>" +
         "</form>"
       );
       body.appendChild(form);
       form.addEventListener("submit", async function (e) {
         e.preventDefault();
         var slug = $("#short-slug", form).value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+        var typedToken = $("#short-token-in", form).value.trim();
         var err = $("#short-err", form);
         var btn = $("#short-go", form);
-        if (!slug) { err.textContent = "Enter a valid slug."; return; }
+        if (!slug || slug.length < 2) { err.textContent = "Enter a valid slug (at least 2 characters)."; return; }
         err.textContent = ""; btn.disabled = true; btn.textContent = "Saving…";
         try {
-          if (!card.editToken) card.editToken = uid() + uid();
+          var activeToken = typedToken || card.editToken || "";
+          var shouldUpdate = Boolean(activeToken && ((card.cloudSaved && card.slug === slug) || typedToken));
+          var method = shouldUpdate ? "PUT" : "POST";
+          var headers = { "Content-Type": "application/json" };
+          if (activeToken) headers["x-edit-token"] = activeToken;
           var res = await fetch("/api/invitations", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-edit-token": card.editToken },
-            body: JSON.stringify({ id: card.id, slug: slug, title: cfg.heading || cardLabel(card), config: cfg, editToken: card.editToken })
+            method: method,
+            headers: headers,
+            body: JSON.stringify({ slug: slug, coupleTitle: cfg.heading || cardLabel(card), theme: cfg.palette || card.template, config: cfg })
           });
           var data = await res.json();
           if (!res.ok) throw new Error((data && data.error) || "Could not save short link.");
-          card.slug = (data.invitation && data.invitation.slug) || slug;
+          card.slug = (data.invitation && data.invitation.slug) || data.slug || slug;
+          if (data.editToken) card.editToken = data.editToken;
+          else if (activeToken) card.editToken = activeToken;
+          card.cloudSaved = true;
           save();
+          syncCloudButtons();
           var base = location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "invite.html");
           var shortUrl = base + "?slug=" + encodeURIComponent(card.slug);
           copyLink(shortUrl);
           var rec = $("#short-recovery", form);
-          if (rec) {
+          if (rec && card.editToken) {
             rec.hidden = false;
             $("#short-token-val", rec).textContent = card.editToken;
           }
+          $("#short-token-in", form).value = card.editToken || "";
         } catch (ex) {
           err.textContent = ex.message || "Could not save short link.";
         } finally {
-          btn.disabled = false; btn.textContent = "Save & copy link";
+          btn.disabled = false; btn.textContent = (card.cloudSaved && card.slug) ? "Update & copy link" : "Save & copy link";
         }
       });
       var recHtml = el(
-        '<div id="short-recovery" class="qr-recovery" hidden>' +
-          '<p class="muted sm"><strong>Host recovery key:</strong> Keep this key if you clear browser data and need to update <code>?slug=</code> later.</p>' +
-          '<div class="qr-token-row"><code id="short-token-val"></code><button type="button" class="btn sm" id="copy-rec">Copy key</button></div>' +
+        '<div id="short-recovery" class="qr-recovery"' + (card.editToken ? "" : " hidden") + ">" +
+          '<p class="muted sm"><strong>Host recovery key:</strong> Keep this key safe to update <code>?slug=</code> or view guest RSVPs from any device.</p>' +
+          '<div class="qr-token-row"><code id="short-token-val">' + esc(card.editToken || "") + '</code><button type="button" class="btn sm" id="copy-rec">Copy key</button></div>' +
         "</div>"
       );
       form.appendChild(recHtml);
       $("#copy-rec", recHtml).addEventListener("click", function () {
         if (navigator.clipboard && card.editToken) navigator.clipboard.writeText(card.editToken).then(function () { toast("Recovery key copied"); });
       });
+    });
+  }
+
+  function openRsvpSummaryModal() {
+    var card = currentCard();
+    if (!card || !card.slug || !card.editToken) {
+      toast("Save a short cloud link first to view RSVPs.");
+      return;
+    }
+    modal("Guest RSVPs · " + card.slug, async function (body) {
+      var box = el('<div class="ai-box"><p class="muted sm">Loading RSVPs from Neon DB…</p></div>');
+      body.appendChild(box);
+      try {
+        var res = await fetch("/api/rsvp?slug=" + encodeURIComponent(card.slug), {
+          headers: { "X-Edit-Token": card.editToken }
+        });
+        var data = await res.json();
+        if (!res.ok) throw new Error((data && data.error) || "Could not load RSVPs.");
+        var sum = data.summary || { totalResponses: 0, attendingGuests: 0, yesCount: 0, maybeCount: 0, noCount: 0 };
+        var rows = Array.isArray(data.responses) ? data.responses : [];
+        box.innerHTML =
+          '<div class="rsvp-summary">' +
+            '<div class="rsvp-stat"><strong>' + sum.attendingGuests + '</strong><span>Confirmed guests</span></div>' +
+            '<div class="rsvp-stat"><strong>' + sum.yesCount + '</strong><span>Accepts</span></div>' +
+            '<div class="rsvp-stat"><strong>' + sum.maybeCount + '</strong><span>Maybe</span></div>' +
+            '<div class="rsvp-stat"><strong>' + sum.noCount + '</strong><span>Declines</span></div>' +
+          "</div>" +
+          (rows.length
+            ? '<div class="rsvp-list">' + rows.map(function (r) {
+              return '<div class="rsvp-item">' +
+                '<div class="rsvp-item-top"><strong>' + esc(r.guest_name) + '</strong><span class="ai-badge' + (r.attending === "no" ? " warn" : "") + '">' + esc(String(r.attending || "").toUpperCase()) + " · " + Number(r.guest_count || 0) + "</span></div>" +
+                (r.phone ? '<p class="muted sm">' + esc(r.phone) + "</p>" : "") +
+                (r.dietary_note ? '<p class="sm">' + esc(r.dietary_note) + "</p>" : "") +
+              "</div>";
+            }).join("") + "</div>"
+            : '<p class="muted sm">No guest RSVPs submitted yet for this slug.</p>');
+      } catch (err) {
+        box.innerHTML = '<p class="form-err">' + esc(err && err.message ? err.message : "Could not load RSVPs.") + "</p>";
+      }
     });
   }
 

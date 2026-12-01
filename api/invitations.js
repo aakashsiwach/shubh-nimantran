@@ -1,106 +1,204 @@
-"use strict";
+const crypto = require("crypto");
+const { queryNeon } = require("./_neon");
+const {
+  parseBody,
+  cleanSlug,
+  hashToken,
+  verifyToken,
+  validateInviteConfig
+} = require("./_validate");
+const { checkPersistentRateLimit } = require("./_rate-limit");
 
-var crypto = require("node:crypto");
-var neon = require("./_neon");
-var rateLimit = require("./_rate-limit");
-
-function parseBody(req) {
-  if (!req || req.body == null) return {};
-  if (typeof req.body === "string") {
-    try { return JSON.parse(req.body); } catch (e) { return {}; }
-  }
-  return req.body;
+function sanitizePublicConfig(config) {
+  if (!config || typeof config !== "object" || Array.isArray(config)) return {};
+  const clone = { ...config };
+  delete clone._editTokenHash;
+  delete clone.editToken;
+  return clone;
 }
 
-function cleanSlug(raw) {
-  return String(raw || "").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+function setHeader(res, name, value) {
+  if (typeof res.setHeader === "function") res.setHeader(name, value);
 }
 
-function hashToken(tok) {
-  return crypto.createHash("sha256").update(String(tok || "")).digest("hex");
-}
+module.exports = async (req, res) => {
+  setHeader(res, "Access-Control-Allow-Origin", "*");
+  setHeader(res, "Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+  setHeader(res, "Access-Control-Allow-Headers", "Content-Type, X-Edit-Token");
 
-module.exports = async function handler(req, res) {
+  if (req.method === "OPTIONS") return res.status(200).end();
+
   if (!process.env.DATABASE_URL) {
-    res.status(503).json({
-      error: "Neon DATABASE_URL is not configured yet. Add DATABASE_URL in Vercel Environment Variables and run db/schema.sql."
+    return res.status(503).json({
+      error: "Neon DATABASE_URL not configured in environment variables."
     });
-    return;
   }
 
   try {
     if (req.method === "GET") {
-      var slug = cleanSlug((req.query && req.query.slug) || "");
-      if (!slug) { res.status(400).json({ error: "Missing ?slug= parameter." }); return; }
-      var found = await neon.queryNeon(
-        "SELECT id, slug, title, config, created_at, updated_at FROM invitations WHERE slug = $1 LIMIT 1",
+      const slug = cleanSlug(req.query && req.query.slug);
+      if (!slug) {
+        return res.status(400).json({ error: "Valid slug query parameter required." });
+      }
+      const out = await queryNeon(
+        "SELECT id, slug, title, config, updated_at FROM invitations WHERE slug = $1 AND is_published = true LIMIT 1",
         [slug]
       );
-      var row = found.rows && found.rows[0];
-      if (!row) { res.status(404).json({ error: "Invitation not found." }); return; }
-      var safeCfg = Object.assign({}, row.config || {});
-      delete safeCfg._editTokenHash;
-      res.status(200).json({ invitation: Object.assign({}, row, { config: safeCfg }) });
-      return;
+      if (!out.rows.length) {
+        return res.status(404).json({ error: "Invitation not found." });
+      }
+      const row = out.rows[0];
+      setHeader(res, "Cache-Control", "public, max-age=15, stale-while-revalidate=60");
+      return res.status(200).json({
+        invitation: {
+          ...row,
+          config: sanitizePublicConfig(row.config)
+        }
+      });
     }
 
     if (req.method === "POST") {
-      var rl = rateLimit.checkRateLimit(req, { prefix: "invitations", limit: 20, windowMs: 60000 });
-      if (!rl.allowed) {
-        res.status(429).json({ error: "Too many requests. Please wait " + rl.retryAfterSec + "s and try again." });
-        return;
+      const rate = await checkPersistentRateLimit(req, {
+        prefix: "inv-create",
+        limit: 12,
+        windowMs: 60_000
+      });
+      if (!rate.allowed) {
+        setHeader(res, "Retry-After", String(rate.retryAfterSec));
+        return res.status(429).json({ error: "Too many save requests. Please wait a minute." });
       }
 
-      var body = parseBody(req);
-      var postSlug = cleanSlug(body.slug || body.title);
-      if (!postSlug || !body.config || typeof body.config !== "object" || Array.isArray(body.config)) {
-        res.status(400).json({ error: "Provide valid slug and config object." });
-        return;
+      const body = parseBody(req);
+      const slug = cleanSlug(body.slug);
+      if (!slug) {
+        return res.status(400).json({ error: "Valid slug (at least 2 chars) is required." });
       }
-      var serializedSize = JSON.stringify(body.config).length;
-      if (serializedSize > 120000) {
-        res.status(413).json({ error: "Invitation payload is too large." });
-        return;
+      if (!body.config || typeof body.config !== "object" || Array.isArray(body.config)) {
+        return res.status(400).json({ error: "config object is required." });
       }
 
-      var headerToken = req.headers && (req.headers["x-edit-token"] || req.headers["X-Edit-Token"]);
-      var editToken = String(headerToken || body.editToken || "").trim();
-      var existing = await neon.queryNeon(
-        "SELECT slug, config->>'_editTokenHash' AS token_hash FROM invitations WHERE slug = $1 LIMIT 1",
-        [postSlug]
+      let safeConfig;
+      try {
+        safeConfig = validateInviteConfig(body.config);
+      } catch (valErr) {
+        return res.status(400).json({ error: valErr.message || "Invalid invitation config." });
+      }
+
+      const providedToken = String(body.editToken || req.headers["x-edit-token"] || "").trim();
+      if (providedToken && providedToken.length < 16) {
+        return res.status(400).json({ error: "editToken must be at least 16 characters if provided." });
+      }
+      const rawEditToken = providedToken || crypto.randomBytes(16).toString("hex");
+      const tokenHash = hashToken(rawEditToken);
+
+      const title = String(
+        body.title ||
+          body.coupleTitle ||
+          safeConfig.heading ||
+          (Array.isArray(safeConfig.names) && safeConfig.names.length ? safeConfig.names.join(" & ") : "") ||
+          slug
+      ).slice(0, 140);
+
+      const existing = await queryNeon(
+        "SELECT id FROM invitations WHERE slug = $1 LIMIT 1",
+        [slug]
       );
-      var existingRow = existing.rows && existing.rows[0];
-      if (existingRow) {
-        var existingHash = existingRow.token_hash;
-        if (!existingHash) {
-          res.status(409).json({ error: "This short link slug already exists and is locked from public overwrite." });
-          return;
-        }
-        if (!editToken || hashToken(editToken) !== existingHash) {
-          res.status(403).json({ error: "This short link slug is already claimed. Pick another slug or use the original recovery key." });
-          return;
-        }
+      if (existing.rows.length) {
+        return res.status(409).json({
+          error: "This short link slug is already claimed. Choose another slug or use PUT with your Host Key to update it."
+        });
       }
 
-      var cfgToStore = Object.assign({}, body.config);
-      if (editToken) cfgToStore._editTokenHash = hashToken(editToken);
-      else delete cfgToStore._editTokenHash;
-
-      var id = String(body.id || postSlug).slice(0, 80);
-      var title = String(body.title || postSlug).slice(0, 140);
-      var saved = await neon.queryNeon(
-        "INSERT INTO invitations (id, slug, title, config) VALUES ($1, $2, $3, $4::jsonb) " +
-        "ON CONFLICT (slug) DO UPDATE SET title = EXCLUDED.title, config = EXCLUDED.config, updated_at = NOW() " +
-        "RETURNING id, slug, title, updated_at",
-        [id, postSlug, title, JSON.stringify(cfgToStore)]
+      const id = crypto.randomUUID();
+      await queryNeon(
+        "INSERT INTO invitations (id, slug, title, config, edit_token_hash, schema_version, is_published, updated_at) VALUES ($1, $2, $3, $4::jsonb, $5, 2, true, NOW())",
+        [id, slug, title, JSON.stringify(safeConfig), tokenHash]
       );
-      res.status(200).json({ ok: true, invitation: (saved.rows && saved.rows[0]) || { id: id, slug: postSlug, title: title } });
-      return;
+
+      return res.status(201).json({
+        ok: true,
+        id,
+        slug,
+        editToken: rawEditToken,
+        shortUrl: `/?slug=${encodeURIComponent(slug)}`
+      });
     }
 
-    res.status(405).json({ error: "Method not allowed." });
+    if (req.method === "PUT") {
+      const rate = await checkPersistentRateLimit(req, {
+        prefix: "inv-update",
+        limit: 20,
+        windowMs: 60_000
+      });
+      if (!rate.allowed) {
+        setHeader(res, "Retry-After", String(rate.retryAfterSec));
+        return res.status(429).json({ error: "Too many update requests. Please wait a minute." });
+      }
+
+      const body = parseBody(req);
+      const slug = cleanSlug((req.query && req.query.slug) || body.slug);
+      if (!slug) {
+        return res.status(400).json({ error: "Valid slug (at least 2 chars) is required." });
+      }
+      if (!body.config || typeof body.config !== "object" || Array.isArray(body.config)) {
+        return res.status(400).json({ error: "config object is required." });
+      }
+
+      const candidateToken = String(req.headers["x-edit-token"] || body.editToken || "").trim();
+      if (!candidateToken) {
+        return res.status(403).json({ error: "Host editToken is required to update this invitation." });
+      }
+
+      const existing = await queryNeon(
+        "SELECT id, COALESCE(edit_token_hash, config->>'_editTokenHash') AS token_hash FROM invitations WHERE slug = $1 LIMIT 1",
+        [slug]
+      );
+      if (!existing.rows.length) {
+        return res.status(404).json({ error: "Invitation not found." });
+      }
+
+      const expectedHash = existing.rows[0].token_hash;
+      if (!expectedHash) {
+        return res.status(409).json({
+          error: "This legacy slug has no host ownership token configured. Please claim a new slug."
+        });
+      }
+      if (!verifyToken(candidateToken, expectedHash)) {
+        return res.status(403).json({
+          error: "Invalid editToken for this short link slug."
+        });
+      }
+
+      let safeConfig;
+      try {
+        safeConfig = validateInviteConfig(body.config);
+      } catch (valErr) {
+        return res.status(400).json({ error: valErr.message || "Invalid invitation config." });
+      }
+
+      const title = String(
+        body.title ||
+          body.coupleTitle ||
+          safeConfig.heading ||
+          (Array.isArray(safeConfig.names) && safeConfig.names.length ? safeConfig.names.join(" & ") : "") ||
+          slug
+      ).slice(0, 140);
+
+      await queryNeon(
+        "UPDATE invitations SET title = $2, config = $3::jsonb, edit_token_hash = COALESCE(edit_token_hash, $4), updated_at = NOW() WHERE slug = $1",
+        [slug, title, JSON.stringify(safeConfig), expectedHash]
+      );
+
+      return res.status(200).json({
+        ok: true,
+        slug,
+        shortUrl: `/?slug=${encodeURIComponent(slug)}`
+      });
+    }
+
+    return res.status(405).json({ error: "Method not allowed." });
   } catch (err) {
-    console.error("[invitations-api] request failed:", err);
-    res.status(500).json({ error: "Internal server error." });
+    console.error("[api/invitations]", err && err.message ? err.message : err);
+    return res.status(500).json({ error: "Internal server error." });
   }
 };

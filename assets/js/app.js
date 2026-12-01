@@ -20,6 +20,12 @@
       saveDateNote: "Save the date — add a reminder below so you don't miss it.",
       compliments: "With compliments", toHindi: "हिन्दी", toEnglish: "English",
       allDesigns: "All designs", customize: "Customize", openInvitation: "Open Invitation", dear: "Dear ", withWord: "with",
+      rsvpTitle: "Confirm Your Presence", rsvpSub: "Kindly let our families know if you will join the celebrations.",
+      rsvpName: "Full name", rsvpPhone: "Mobile number (optional)", rsvpStatus: "Attendance",
+      rsvpYes: "Joyfully accepts", rsvpMaybe: "Will confirm soon", rsvpNo: "Regretfully declines",
+      rsvpGuests: "Number of guests", rsvpNote: "Dietary note or message (optional)",
+      rsvpSubmit: "Submit RSVP", rsvpSending: "Saving RSVP…",
+      rsvpSaved: "Thank you! Your RSVP has been recorded.", rsvpUpdated: "Thank you! Your RSVP has been updated.",
       months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
       daysLong: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     },
@@ -31,6 +37,12 @@
       saveDateNote: "तिथि सुरक्षित रखें — नीचे रिमाइंडर जोड़ें ताकि आप न भूलें।",
       compliments: "शुभेच्छु", toHindi: "हिन्दी", toEnglish: "English",
       allDesigns: "सभी डिज़ाइन", customize: "कस्टमाइज़ करें", openInvitation: "निमंत्रण खोलें", dear: "प्रिय ", withWord: "एवं",
+      rsvpTitle: "अपनी उपस्थिति दर्ज करें", rsvpSub: "कृपया परिवार को सूचित करें कि आप समारोह में सम्मिलित हो सकेंगे या नहीं।",
+      rsvpName: "आपका पूरा नाम", rsvpPhone: "मोबाइल नंबर (वैकल्पिक)", rsvpStatus: "उपस्थिति",
+      rsvpYes: "सप्रेम स्वीकृति (हाँ)", rsvpMaybe: "शीघ्र सूचित करेंगे", rsvpNo: "क्षमा करें (शामिल नहीं हो पाएँगे)",
+      rsvpGuests: "अतिथियों की संख्या", rsvpNote: "भोजन या विशेष संदेश (वैकल्पिक)",
+      rsvpSubmit: "RSVP भेजें", rsvpSending: "सहेजा जा रहा है…",
+      rsvpSaved: "धन्यवाद! आपका RSVP सहेजा गया है।", rsvpUpdated: "धन्यवाद! आपका RSVP अपडेट हो गया है।",
       months: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
       daysLong: ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"]
     }
@@ -444,6 +456,28 @@
     if (c.when) h += '<p class="save-date">' + esc(T("saveDateNote")) + "</p>";
     h += '<div class="actions">' + actions + "</div></div></section>";
 
+    /* RSVP (only when saved to Neon DB via ?slug= and enabled by host) */
+    if (c.rsvp && c._cloudSlug) {
+      h += '<section class="section paper" id="rsvp-section"><div class="wrap narrow center reveal">' +
+        '<h2 class="title">' + esc(T("rsvpTitle")) + "</h2>" +
+        '<p class="sub">' + esc(T("rsvpSub")) + "</p>" +
+        '<form class="rsvp-card" id="rsvp-form">' +
+          '<div class="rsvp-grid">' +
+            '<label class="rsvp-fld"><span>' + esc(T("rsvpName")) + '</span><input id="rsvp-name" type="text" required minlength="2" maxlength="80" autocomplete="name"></label>' +
+            '<label class="rsvp-fld"><span>' + esc(T("rsvpPhone")) + '</span><input id="rsvp-phone" type="tel" maxlength="30" autocomplete="tel"></label>' +
+            '<label class="rsvp-fld"><span>' + esc(T("rsvpStatus")) + '</span><select id="rsvp-attending">' +
+              '<option value="yes">' + esc(T("rsvpYes")) + "</option>" +
+              '<option value="maybe">' + esc(T("rsvpMaybe")) + "</option>" +
+              '<option value="no">' + esc(T("rsvpNo")) + "</option>" +
+            "</select></label>" +
+            '<label class="rsvp-fld"><span>' + esc(T("rsvpGuests")) + '</span><input id="rsvp-count" type="number" min="0" max="25" value="2"></label>' +
+          "</div>" +
+          '<label class="rsvp-fld"><span>' + esc(T("rsvpNote")) + '</span><input id="rsvp-note" type="text" maxlength="240"></label>' +
+          '<div class="actions"><button class="btn solid" id="rsvp-submit" type="submit">' + esc(T("rsvpSubmit")) + "</button></div>" +
+          '<p class="rsvp-status" id="rsvp-status" role="status" aria-live="polite"></p>' +
+        "</form>" +
+      "</div></section>";
+    }
 
     /* FOOTER */
     h += '<footer class="footer"><div class="wrap narrow center">';
@@ -638,6 +672,46 @@
     var toast = $("#toast"), tt;
     function say(m) { toast.textContent = m; toast.classList.add("show"); clearTimeout(tt); tt = setTimeout(function () { toast.classList.remove("show"); }, 2600); }
 
+    /* Neon-backed guest RSVP form */
+    var rsvpForm = $("#rsvp-form");
+    if (rsvpForm && c._cloudSlug) {
+      rsvpForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        var btn = $("#rsvp-submit", rsvpForm);
+        var st = $("#rsvp-status", rsvpForm);
+        var guestName = ($("#rsvp-name", rsvpForm).value || "").trim();
+        var phone = ($("#rsvp-phone", rsvpForm).value || "").trim();
+        var attending = $("#rsvp-attending", rsvpForm).value;
+        var guestCount = Number($("#rsvp-count", rsvpForm).value || 1);
+        var dietaryNote = ($("#rsvp-note", rsvpForm).value || "").trim();
+        if (guestName.length < 2) return;
+        btn.disabled = true; btn.textContent = T("rsvpSending"); st.textContent = ""; st.classList.remove("err");
+        try {
+          var res = await fetch("/api/rsvp", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              slug: c._cloudSlug,
+              guestName: guestName,
+              phone: phone,
+              attending: attending,
+              guestCount: guestCount,
+              dietaryNote: dietaryNote
+            })
+          });
+          var data = await res.json();
+          if (!res.ok) throw new Error((data && data.error) || "Could not save RSVP.");
+          st.textContent = data.updated ? T("rsvpUpdated") : T("rsvpSaved");
+          say(st.textContent);
+        } catch (err) {
+          st.classList.add("err");
+          st.textContent = err && err.message ? err.message : "Could not save RSVP.";
+        } finally {
+          btn.disabled = false; btn.textContent = T("rsvpSubmit");
+        }
+      });
+    }
+
     /* language toggle — re-render in-place preserving opened state & scroll position */
     var langBtn = $("#lang-btn");
     if (langBtn) langBtn.addEventListener("click", function () {
@@ -821,7 +895,7 @@
         if (dbRes.ok) {
           var dbJson = await dbRes.json();
           if (dbJson && dbJson.invitation && dbJson.invitation.config) {
-            window.INVITE = dbJson.invitation.config;
+            window.INVITE = Object.assign({}, dbJson.invitation.config, { _cloudSlug: dbJson.invitation.slug || slug });
             await start();
             return;
           }

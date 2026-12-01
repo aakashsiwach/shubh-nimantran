@@ -679,3 +679,21 @@ code { background: rgba(0,0,0,.08); padding: 2px 6px; border-radius: 6px; font-s
 @media (prefers-reduced-motion: reduce) {
   .moving-doodles, .moving-doodles * { animation: none !important; }
 }
+
+/* ---------------- RSVP CARD (NEON DB) ---------------- */
+.rsvp-card {
+  margin-top: 26px; padding: clamp(20px, 4vw, 32px); border-radius: 18px;
+  border: 1px solid var(--line); background: var(--paper-2); text-align: left;
+  display: grid; gap: 14px;
+}
+.rsvp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.rsvp-fld { display: grid; gap: 6px; font-size: 16px; color: var(--ink); }
+.rsvp-fld span { font-size: 14px; font-weight: 600; color: var(--ink-accent); letter-spacing: .04em; }
+.rsvp-fld input, .rsvp-fld select {
+  width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: #fff; color: var(--ink);
+  font-family: inherit; font-size: 16px;
+}
+.rsvp-fld input:focus, .rsvp-fld select:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+.rsvp-status { min-height: 22px; text-align: center; font-size: 17px; font-weight: 600; color: var(--ink-accent); }
+.rsvp-status.err { color: #b71c1c; }

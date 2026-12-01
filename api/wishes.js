@@ -1,65 +1,87 @@
-"use strict";
+const { queryNeon } = require("./_neon");
+const { parseBody, cleanSlug } = require("./_validate");
+const { checkPersistentRateLimit } = require("./_rate-limit");
 
-var neon = require("./_neon");
-var rateLimit = require("./_rate-limit");
-
-function parseBody(req) {
-  if (!req || req.body == null) return {};
-  if (typeof req.body === "string") {
-    try { return JSON.parse(req.body); } catch (e) { return {}; }
-  }
-  return req.body;
+function setHeader(res, name, value) {
+  if (typeof res.setHeader === "function") res.setHeader(name, value);
 }
 
-function cleanSlug(raw) {
-  return String(raw || "default").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 80) || "default";
-}
+module.exports = async (req, res) => {
+  setHeader(res, "Access-Control-Allow-Origin", "*");
+  setHeader(res, "Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  setHeader(res, "Access-Control-Allow-Headers", "Content-Type");
 
-module.exports = async function handler(req, res) {
+  if (req.method === "OPTIONS") return res.status(200).end();
+
   if (!process.env.DATABASE_URL) {
-    res.status(503).json({
-      error: "Neon DATABASE_URL is not configured yet. Wishes still work via WhatsApp."
+    return res.status(503).json({
+      error: "Neon DATABASE_URL not configured.",
+      localFallback: true
     });
-    return;
   }
 
   try {
     if (req.method === "GET") {
-      var slug = cleanSlug(req.query && req.query.slug);
-      var result = await neon.queryNeon(
-        "SELECT id, invite_slug, guest_name, message, created_at FROM guest_wishes WHERE invite_slug = $1 ORDER BY created_at DESC LIMIT 50",
+      const slug = cleanSlug(req.query && req.query.slug);
+      if (!slug) {
+        return res.status(400).json({ error: "Valid slug query parameter required." });
+      }
+      const out = await queryNeon(
+        "SELECT id, guest_name, message, created_at FROM guest_wishes WHERE invite_slug = $1 AND status = 'approved' ORDER BY created_at DESC LIMIT 80",
         [slug]
       );
-      res.status(200).json({ wishes: result.rows || [] });
-      return;
+      setHeader(res, "Cache-Control", "public, max-age=10, stale-while-revalidate=30");
+      return res.status(200).json({ wishes: out.rows });
     }
 
     if (req.method === "POST") {
-      var rl = rateLimit.checkRateLimit(req, { prefix: "wishes", limit: 15, windowMs: 60000 });
-      if (!rl.allowed) {
-        res.status(429).json({ error: "Too many wishes submitted. Please wait " + rl.retryAfterSec + "s." });
-        return;
+      const rate = await checkPersistentRateLimit(req, {
+        prefix: "wishes",
+        limit: 8,
+        windowMs: 60_000
+      });
+      if (!rate.allowed) {
+        setHeader(res, "Retry-After", String(rate.retryAfterSec));
+        return res.status(429).json({ error: "Please wait a minute before posting another blessing." });
       }
-      var body = parseBody(req);
-      var postSlug = cleanSlug(body.inviteSlug || body.slug);
-      var guestName = String(body.guestName || "").trim().slice(0, 80);
-      var message = String(body.message || "").trim().slice(0, 400);
-      if (!guestName || !message) {
-        res.status(400).json({ error: "Both guestName and message are required." });
-        return;
+
+      const body = parseBody(req);
+      const slug = cleanSlug(body.slug || body.inviteSlug);
+      const guestName = String(body.guestName || "").trim().slice(0, 60);
+      const message = String(body.message || "").trim().slice(0, 320);
+
+      if (!slug || !guestName || !message) {
+        return res.status(400).json({ error: "slug, guestName, and message are required." });
       }
-      var inserted = await neon.queryNeon(
-        "INSERT INTO guest_wishes (invite_slug, guest_name, message) VALUES ($1, $2, $3) " +
-        "RETURNING id, invite_slug, guest_name, message, created_at",
-        [postSlug, guestName, message]
+
+      const parent = await queryNeon(
+        "SELECT slug FROM invitations WHERE slug = $1 AND is_published = true LIMIT 1",
+        [slug]
       );
-      res.status(201).json({ ok: true, wish: inserted.rows && inserted.rows[0] });
-      return;
+      if (!parent.rows.length) {
+        return res.status(404).json({ error: "Invitation not found." });
+      }
+
+      const inserted = await queryNeon(
+        "INSERT INTO guest_wishes (invite_slug, guest_name, message, status) VALUES ($1, $2, $3, 'approved') RETURNING id, created_at",
+        [slug, guestName, message]
+      );
+      const row = (inserted.rows && inserted.rows[0]) || {};
+
+      return res.status(201).json({
+        ok: true,
+        wish: {
+          id: row.id || null,
+          guest_name: guestName,
+          message,
+          created_at: row.created_at || new Date().toISOString()
+        }
+      });
     }
 
-    res.status(405).json({ error: "Method not allowed." });
+    return res.status(405).json({ error: "Method not allowed." });
   } catch (err) {
-    console.error("[wishes-api] request failed:", err);
-    res.status(500).json({ error: "Internal server error." });
+    console.error("[api/wishes]", err && err.message ? err.message : err);
+    return res.status(500).json({ error: "Internal server error." });
   }
 };

@@ -40,12 +40,12 @@ test("published links point to this repository", () => {
   assert.doesNotMatch(readme + gallery, /aakashsiwach\/(?:shubh-invite|shubh-invitation)/);
 });
 
-test("builder and documentation do not advertise removed RSVP functionality", () => {
-  const sources = ["config.js", "assets/js/builder.js", "assets/js/app.js"];
-  for (const file of sources) {
-    assert.doesNotMatch(read(file), /RSVP|rsvp|WhatsApp RSVP/i, `${file} contains stale RSVP references`);
+test("builder and documentation do not advertise removed WhatsApp RSVP functionality", () => {
+  assert.doesNotMatch(read("config.js"), /WhatsApp RSVP|rsvp\.whatsapp/i, "config.js contains stale RSVP references");
+  for (const file of ["assets/js/builder.js", "assets/js/app.js"]) {
+    assert.doesNotMatch(read(file), /WhatsApp RSVP|rsvp\.whatsapp/i, `${file} contains stale WhatsApp RSVP references`);
   }
-  assert.doesNotMatch(read("README.md"), /RSVP on WhatsApp|RSVP form|rsvp\\.whatsapp|countdown, venue, RSVP/i);
+  assert.doesNotMatch(read("README.md"), /RSVP on WhatsApp|RSVP form|rsvp\.whatsapp|countdown, venue, RSVP/i);
 });
 
 test("shared invitation payloads round-trip Unicode through base64url", () => {
@@ -445,12 +445,12 @@ test("Vercel config, Neon schema, and serverless API endpoints behave cleanly", 
   const origFetch = global.fetch;
   try {
     const crypto = require("node:crypto");
-    const validHash = crypto.createHash("sha256").update("tok123").digest("hex");
+    const validHash = crypto.createHash("sha256").update("tok1234567890123456").digest("hex");
 
     global.fetch = async (url, init) => {
       const q = JSON.parse(init.body);
-      if (/SELECT .*config->>'_editTokenHash'/.test(q.query)) {
-        return { ok: true, status: 200, json: async () => ({ rows: [{ slug: "test-slug", token_hash: validHash }] }) };
+      if (/COALESCE\(edit_token_hash/.test(q.query)) {
+        return { ok: true, status: 200, json: async () => ({ rows: [{ id: "1", slug: "test-slug", token_hash: validHash }] }) };
       }
       if (/SELECT id, slug, title, config/.test(q.query)) {
         return {
@@ -460,6 +460,9 @@ test("Vercel config, Neon schema, and serverless API endpoints behave cleanly", 
             rows: [{ id: "1", slug: "test-slug", title: "Test", config: { heading: "Shubh Vivah", _editTokenHash: validHash } }]
           })
         };
+      }
+      if (/SELECT slug FROM invitations WHERE slug = \$1/.test(q.query)) {
+        return { ok: true, status: 200, json: async () => ({ rows: [{ slug: "test-slug" }] }) };
       }
       if (/INSERT INTO invitations/.test(q.query)) {
         return { ok: true, status: 200, json: async () => ({ rows: [{ id: "1", slug: "test-slug", title: "Test" }] }) };
@@ -477,12 +480,16 @@ test("Vercel config, Neon schema, and serverless API endpoints behave cleanly", 
     assert.equal(getRes.payload.invitation.config._editTokenHash, undefined);
 
     const badTokRes = mockRes();
-    await invHandler({ method: "POST", body: { slug: "test-slug", config: { heading: "Hi" }, editToken: "wrong" } }, badTokRes);
+    await invHandler({ method: "PUT", headers: { "x-edit-token": "wrong-token-123456" }, body: { slug: "test-slug", config: { heading: "Hi" } } }, badTokRes);
     assert.equal(badTokRes.statusCode, 403);
 
+    const okPutRes = mockRes();
+    await invHandler({ method: "PUT", headers: { "x-edit-token": "tok1234567890123456" }, body: { slug: "test-slug", config: { heading: "Hi" } } }, okPutRes);
+    assert.equal(okPutRes.statusCode, 200);
+
     const okPostRes = mockRes();
-    await invHandler({ method: "POST", body: { slug: "test-slug", config: { heading: "Hi" }, editToken: "tok123" } }, okPostRes);
-    assert.equal(okPostRes.statusCode, 200);
+    await invHandler({ method: "POST", body: { slug: "brand-new-slug", config: { heading: "Hi" }, editToken: "tok1234567890123456" } }, okPostRes);
+    assert.equal(okPostRes.statusCode, 201);
 
     const wishHandler = require("../api/wishes");
     const badWish = mockRes();
@@ -545,25 +552,33 @@ test("core SVG sanitizer, QR generator, rate limiter, unclaimed slug 409, and Re
   assert.equal(rl.checkRateLimit({ headers: { "x-forwarded-for": "1.2.3.4" } }, { prefix: "t", limit: 3 }).allowed, false);
   rl.resetRateLimits();
 
-  // Verify 409 Conflict for unclaimed legacy slug + header x-edit-token support
+  // Verify 409 Conflict for unclaimed legacy slug on PUT + duplicate slug on POST
   const prevDb = process.env.DATABASE_URL;
   const origFetch = global.fetch;
   process.env.DATABASE_URL = "postgres://u:p@db.example.neon.tech/neondb";
   try {
     global.fetch = async (url, init) => {
       const q = JSON.parse(init.body);
-      if (/SELECT slug, config->>'_editTokenHash'/.test(q.query)) {
-        return { ok: true, status: 200, json: async () => ({ rows: [{ slug: "legacy", token_hash: null }] }) };
+      if (/FROM invitations WHERE slug = \$1/.test(q.query)) {
+        return { ok: true, status: 200, json: async () => ({ rows: [{ id: "legacy", token_hash: null }] }) };
       }
       return { ok: true, status: 200, json: async () => ({ rows: [] }) };
     };
-    const res409 = { statusCode: 0, payload: null, status(c) { this.statusCode = c; return this; }, json(v) { this.payload = v; return this; } };
+    const resPost409 = { statusCode: 0, payload: null, status(c) { this.statusCode = c; return this; }, json(v) { this.payload = v; return this; } };
     await require("../api/invitations")({
       method: "POST",
-      headers: { "x-forwarded-for": "5.6.7.8", "x-edit-token": "mykey" },
-      body: { slug: "legacy", config: { heading: "Test" } }
-    }, res409);
-    assert.equal(res409.statusCode, 409);
+      headers: { "x-forwarded-for": "5.6.7.8" },
+      body: { slug: "legacy-slug", config: { heading: "Test" } }
+    }, resPost409);
+    assert.equal(resPost409.statusCode, 409);
+
+    const resPut409 = { statusCode: 0, payload: null, status(c) { this.statusCode = c; return this; }, json(v) { this.payload = v; return this; } };
+    await require("../api/invitations")({
+      method: "PUT",
+      headers: { "x-forwarded-for": "5.6.7.8", "x-edit-token": "mykey-at-least-16-chars" },
+      body: { slug: "legacy-slug", config: { heading: "Test" } }
+    }, resPut409);
+    assert.equal(resPut409.statusCode, 409);
   } finally {
     global.fetch = origFetch;
     if (prevDb === undefined) delete process.env.DATABASE_URL;

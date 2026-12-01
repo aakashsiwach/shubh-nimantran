@@ -467,24 +467,45 @@
 
     var wishesForm = $("#wishes-form");
     var neonWishesReady = false;
+    var urlSlug = (typeof URLSearchParams === "function") ? new URLSearchParams(location.search).get("slug") : "";
+    if (urlSlug && /^[a-z0-9-]+$/i.test(urlSlug)) {
+      INVITE_DATA.slug = urlSlug.toLowerCase();
+    }
     if (typeof fetch === "function" && /^https?:$/i.test(location.protocol) && !/\.github\.io$/i.test(location.hostname)) {
       fetch("/api/health")
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (h) {
           if (!h || !h.neonConfigured) return;
           neonWishesReady = true;
-          return fetch("/api/wishes?slug=" + encodeURIComponent(INVITE_DATA.slug || "default"))
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (data) {
-              var feedEl = $("#wishes-feed");
-              if (!feedEl || !data || !Array.isArray(data.wishes)) return;
-              data.wishes.forEach(function (w) {
-                var note = document.createElement("div");
-                note.className = "wish-note";
-                note.innerHTML = '<p class="wish-note-msg">"' + esc(w.message) + '"</p><p class="wish-note-by">' + esc(w.guest_name) + "</p>";
-                feedEl.appendChild(note);
+          var invPromise = (urlSlug && /^[a-z0-9-]+$/i.test(urlSlug))
+            ? fetch("/api/invitations?slug=" + encodeURIComponent(INVITE_DATA.slug))
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (invData) {
+                var cfg = invData && invData.invitation && invData.invitation.config;
+                if (!cfg) return;
+                if (Array.isArray(cfg.names) && cfg.names.length >= 2) {
+                  INVITE_DATA.groom = cfg.names[0];
+                  INVITE_DATA.bride = cfg.names[1];
+                  INVITE_DATA.monogram = (cfg.names[0][0] || "V") + " " + (cfg.names[1][0] || "T");
+                  hydrateContent();
+                }
+              })
+              .catch(function () {})
+            : Promise.resolve();
+          return invPromise.then(function () {
+            return fetch("/api/wishes?slug=" + encodeURIComponent(INVITE_DATA.slug || "default"))
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (data) {
+                var feedEl = $("#wishes-feed");
+                if (!feedEl || !data || !Array.isArray(data.wishes)) return;
+                data.wishes.forEach(function (w) {
+                  var note = document.createElement("div");
+                  note.className = "wish-note";
+                  note.innerHTML = '<p class="wish-note-msg">"' + esc(w.message) + '"</p><p class="wish-note-by">' + esc(w.guest_name) + "</p>";
+                  feedEl.appendChild(note);
+                });
               });
-            });
+          });
         })
         .catch(function () {});
     }
@@ -515,7 +536,7 @@
           fetch("/api/wishes", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ inviteSlug: INVITE_DATA.slug || "default", guestName: guestName, message: msgText })
+            body: JSON.stringify({ slug: INVITE_DATA.slug || "default", guestName: guestName, message: msgText })
           }).catch(function () {});
         }
 
