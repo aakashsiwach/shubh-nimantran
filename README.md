@@ -234,7 +234,12 @@ The template catalogue includes original devotional wedding and puja themes such
 
 ### ✨ Draft with Gemini (optional AI copy & shloka assistant)
 
-Inside **`builder.html`**, tap **✨ Draft with Gemini** in any invitation's editor header to generate or translate culturally authentic wording (`topLine`, `heading`, `shloka`, `invitation.message`, `footer`, and `compliments`) in **English**, **हिन्दी (Hindi)**, or **Hinglish** using Google's Gemini Interactions API (`gemini-4-hydrogen`) with structured JSON output.
+Inside **`builder.html`**, tap **✨ Draft with Gemini** in any invitation's editor header to generate or translate culturally authentic wording (`topLine`, `heading`, `shloka`, `invitation.message`, `footer`, and `compliments`), recommended gates/petals/divine themes, or custom moving SVG doodles in **English**, **हिन्दी (Hindi)**, or **Hinglish** using Google's Gemini Interactions API (`gemini-4-hydrogen`).
 
 - **Bring your own key:** Paste a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). By default it stays only in `sessionStorage` for your current tab (with an option to remember it in `localStorage`), and it is never packed into shared `#i=` or `#g=` invitation links.
 - **Zero-retention requests:** Requests set `store: false` and send directly from your browser to `https://generativelanguage.googleapis.com/v1/interactions`, keeping the site 100% static and GitHub Pages compatible.
+
+### 🌐 Dual Deployment (GitHub Pages + Vercel + Neon DB) & 9:16 Wedding Scroll Story
+
+- **[wedding-invite.html](wedding-invite.html)** provides a dedicated 10-card `9:16` scroll-story wedding invite (paper scroll reveal, instant rose/lotus petals, Google Calendar integration, swipeable event dress codes, WhatsApp wishes, photo dropzone, and Google Maps).
+- **[DEPLOY.md](DEPLOY.md)** documents how the exact same codebase deploys statically to **GitHub Pages** and **Vercel** with optional **Neon PostgreSQL** serverless APIs (`/api/health`, `/api/invitations`, `/api/wishes`) via [db/schema.sql](db/schema.sql).

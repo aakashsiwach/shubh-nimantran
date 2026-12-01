@@ -300,6 +300,7 @@ test("wedding-invite page includes all 8 sections, empty artwork frames, petals,
   assert.match(html, /Cormorant\+Garamond/);
   assert.match(css, /#fbf5e6/i);
   assert.match(css, /aspect-ratio:\s*9\s*\/\s*16/);
+  assert.match(css, /\.card-frame[\s\S]*min-width:\s*0/);
   for (const id of ["sec-ganesh", "sec-scroll", "sec-blessings", "sec-families", "sec-celebrations", "sec-shoot", "sec-rsvp", "sec-wishes", "sec-album", "sec-venue"]) {
     assert.match(html, new RegExp(`id="${id}"`), `Missing section ${id}`);
   }
@@ -438,4 +439,82 @@ test("Vercel config, Neon schema, and serverless API endpoints behave cleanly", 
   } finally {
     if (prevDb !== undefined) process.env.DATABASE_URL = prevDb;
   }
+
+  // Test api/invitations.js & api/wishes.js with mocked Neon HTTP SQL
+  process.env.DATABASE_URL = "postgres://u:p@db.example.neon.tech/neondb";
+  const origFetch = global.fetch;
+  try {
+    const crypto = require("node:crypto");
+    const validHash = crypto.createHash("sha256").update("tok123").digest("hex");
+
+    global.fetch = async (url, init) => {
+      const q = JSON.parse(init.body);
+      if (/SELECT config->>'_editTokenHash'/.test(q.query)) {
+        return { ok: true, status: 200, json: async () => ({ rows: [{ token_hash: validHash }] }) };
+      }
+      if (/SELECT id, slug, title, config/.test(q.query)) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            rows: [{ id: "1", slug: "test-slug", title: "Test", config: { heading: "Shubh Vivah", _editTokenHash: validHash } }]
+          })
+        };
+      }
+      if (/INSERT INTO invitations/.test(q.query)) {
+        return { ok: true, status: 200, json: async () => ({ rows: [{ id: "1", slug: "test-slug", title: "Test" }] }) };
+      }
+      if (/INSERT INTO guest_wishes/.test(q.query)) {
+        return { ok: true, status: 201, json: async () => ({ rows: [{ id: 1, invite_slug: "test-slug", guest_name: "Riya", message: "Best wishes!" }] }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ rows: [] }) };
+    };
+
+    const invHandler = require("../api/invitations");
+    const getRes = mockRes();
+    await invHandler({ method: "GET", query: { slug: "test-slug" } }, getRes);
+    assert.equal(getRes.statusCode, 200);
+    assert.equal(getRes.payload.invitation.config._editTokenHash, undefined);
+
+    const badTokRes = mockRes();
+    await invHandler({ method: "POST", body: { slug: "test-slug", config: { heading: "Hi" }, editToken: "wrong" } }, badTokRes);
+    assert.equal(badTokRes.statusCode, 403);
+
+    const okPostRes = mockRes();
+    await invHandler({ method: "POST", body: { slug: "test-slug", config: { heading: "Hi" }, editToken: "tok123" } }, okPostRes);
+    assert.equal(okPostRes.statusCode, 200);
+
+    const wishHandler = require("../api/wishes");
+    const badWish = mockRes();
+    await wishHandler({ method: "POST", body: { guestName: "", message: "" } }, badWish);
+    assert.equal(badWish.statusCode, 400);
+
+    const okWish = mockRes();
+    await wishHandler({ method: "POST", body: { inviteSlug: "test-slug", guestName: "Riya", message: "Best wishes!" } }, okWish);
+    assert.equal(okWish.statusCode, 201);
+  } finally {
+    global.fetch = origFetch;
+    if (prevDb === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDb;
+  }
+});
+
+test("gallery categorization, SVG XSS hardening, builder handoff, and video category filter are present", () => {
+  const gallerySrc = read("assets/js/gallery.js");
+  assert.match(gallerySrc, /"divine-puja":\s*"home"/);
+  assert.match(gallerySrc, /data-divine=/);
+  assert.match(read("index.html"), /id="search"/);
+
+  const appSrc = read("assets/js/app.js");
+  assert.match(appSrc, /animateTransform\|set\|feImage/);
+  assert.match(appSrc, /customize-fab/);
+  assert.match(appSrc, /q\.get\("preview"\)\s*===\s*"open"/);
+
+  const builderSrc = read("assets/js/builder.js");
+  assert.doesNotMatch(builderSrc, /\bprompt\(/);
+  assert.match(builderSrc, /seedFromQuery/);
+  assert.match(builderSrc, /previewCardURL/);
+
+  assert.match(read("video.html"), /id="category"/);
+  assert.match(read("assets/js/video.js"), /fillTemplates/);
 });

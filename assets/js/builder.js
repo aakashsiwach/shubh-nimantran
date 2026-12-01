@@ -178,11 +178,18 @@
     { id: "royal",     label: "Royal",         palette: "royal",   style: "elegant", effects: ["sparkles"],           decor: ["arch", "mandala", "bells"],             emblem: "glass" }
   ];
   function templatesFor(sub) {
-    var type = SUBS[sub].type;
-    var originals = (window.SHUBH_TEMPLATES || []).filter(function (t) { return t.type === type; }).map(function (t) {
+    var def = SUBS[sub];
+    var type = def.type;
+    var matchTypes = [type];
+    if (["roka", "tilak", "haldi", "mehndi", "sangeet"].indexOf(sub) > -1) {
+      matchTypes.push("wedding", "engagement");
+    }
+    var originals = (window.SHUBH_TEMPLATES || []).filter(function (t) {
+      return matchTypes.indexOf(t.type) > -1;
+    }).map(function (t) {
       return { id: "catalog-" + t.id, label: t.name, palette: t.config.palette, style: t.config.style, effects: t.config.effects, decor: t.config.decor, emblem: t.config.emblem, motif: t.config.motif, entrance: t.config.entrance };
     });
-    return UNIVERSAL.concat(TEMPLATES[SUBS[sub].family] || TEMPLATES.couple, originals);
+    return UNIVERSAL.concat(TEMPLATES[def.family] || TEMPLATES.couple, originals);
   }
   function findTemplate(sub, id) {
     var list = templatesFor(sub);
@@ -398,7 +405,17 @@
   function cardLabel(card) { return card.name || SUBS[card.sub].label; }
 
   /* ============================ state ============================ */
-  var state = { user: readJSON(USER_KEY, null), unlocked: false, projects: readJSON(DATA_KEY, []), screen: "login", pid: null, cid: null };
+  var savedUser = readJSON(USER_KEY, null);
+  var state = {
+    user: savedUser || { contact: "Local Studio", pin: "", guest: true },
+    unlocked: !(savedUser && savedUser.pin),
+    projects: readJSON(DATA_KEY, []),
+    screen: "dashboard",
+    pid: null,
+    cid: null,
+    previewGate: false,
+    neonAvailable: false
+  };
   function save() { writeJSON(DATA_KEY, state.projects); }
   function currentProject() { return state.projects.filter(function (p) { return p.id === state.pid; })[0]; }
   function currentCard() { var p = currentProject(); return p && p.cards.filter(function (c) { return c.id === state.cid; })[0]; }
@@ -412,22 +429,22 @@
 
   /* ============================ login ============================ */
   function renderLogin() {
-    var existing = state.user;
+    var existing = state.user && state.user.pin ? state.user : null;
     root.innerHTML = "";
     var card = el(
       '<div class="auth">' +
         '<div class="auth-card">' +
           '<p class="brand">॥ शुभ ॥</p>' +
-          '<h1>Shubh Invite</h1>' +
-          '<p class="muted">' + (existing ? "Enter your PIN to continue." : "Set a phone or email and a PIN. This keeps your invitations on this device.") + "</p>" +
+          '<h1>Shubh Nimantran</h1>' +
+          '<p class="muted">' + (existing ? "Enter your PIN to unlock your saved invitations." : "Optional: set a local PIN to lock drafts on this device.") + "</p>" +
           '<form id="auth-form" novalidate>' +
-            (existing ? "" : '<label>Phone or email<input name="contact" type="text" autocomplete="username" required placeholder="you@example.com or 98765…"></label>') +
+            (existing ? "" : '<label>Phone or email (optional)<input name="contact" type="text" autocomplete="username" placeholder="you@example.com or 98765…"></label>') +
             '<label>PIN (4–8 digits)<input name="pin" type="password" inputmode="numeric" autocomplete="' + (existing ? "current-password" : "new-password") + '" required placeholder="••••"></label>' +
             '<p class="form-err" id="auth-err"></p>' +
-            '<button class="btn solid wide" type="submit">' + (existing ? "Unlock" : "Create & continue") + "</button>" +
+            '<button class="btn solid wide" type="submit">' + (existing ? "Unlock" : "Save PIN & continue") + "</button>" +
           "</form>" +
-          (existing ? '<button class="linkbtn" id="reset">Use a different account / reset</button>' : "") +
-          '<p class="fineprint">Phase 1 is free and works without a server. Your data is stored only in this browser, and the PIN is a simple local lock — not bank-grade security.</p>' +
+          (existing ? '<button class="linkbtn" id="reset">Remove PIN lock / switch account</button>' : '<button class="linkbtn" id="skip-pin">Back to studio without PIN</button>') +
+          '<p class="fineprint">Your drafts stay in this browser. The PIN is an optional local privacy lock — not server authentication.</p>' +
         "</div>" +
       "</div>"
     );
@@ -440,40 +457,50 @@
       if (!/^\d{4,8}$/.test(pin)) { err.textContent = "PIN must be 4–8 digits."; return; }
       if (existing) {
         if (pin !== existing.pin) { err.textContent = "Wrong PIN. Try again."; return; }
-        state.unlocked = true; state.screen = "dashboard"; render();
+        state.unlocked = true; state.screen = state.pid ? "editor" : "dashboard"; render();
       } else {
-        var contact = f.contact.value.trim();
-        if (!has(contact)) { err.textContent = "Enter a phone or email."; return; }
+        var contact = (f.contact && f.contact.value.trim()) || "Local Studio";
         state.user = { contact: contact, pin: pin, createdAt: Date.now() };
         writeJSON(USER_KEY, state.user);
         state.unlocked = true; state.screen = "dashboard"; render();
       }
     });
     if (existing) $("#reset").addEventListener("click", function () {
-      if (confirm("Reset the local account? Your saved invitations stay, but you'll set a new PIN.")) {
-        localStorage.removeItem(USER_KEY); state.user = null; state.unlocked = false; render();
+      if (confirm("Remove the local PIN lock? Your saved invitations stay in this browser.")) {
+        localStorage.removeItem(USER_KEY);
+        state.user = { contact: "Local Studio", pin: "", guest: true };
+        state.unlocked = true;
+        state.screen = "dashboard";
+        render();
       }
     });
+    var skipBtn = $("#skip-pin");
+    if (skipBtn) skipBtn.addEventListener("click", function () { state.unlocked = true; state.screen = "dashboard"; render(); });
   }
 
   /* ============================ dashboard ============================ */
   function renderDashboard() {
     root.innerHTML = "";
+    var hasPin = !!(state.user && state.user.pin);
     var head = el(
       '<header class="bar">' +
         '<div class="bar-in">' +
-          '<a class="brand-sm" href="index.html">॥ शुभ ॥ <span>Shubh Invite</span></a>' +
-          '<div class="bar-actions"><button class="linkbtn" id="lock">Lock</button></div>' +
+          '<a class="brand-sm" href="index.html">॥ शुभ ॥ <span>Shubh Nimantran</span></a>' +
+          '<div class="bar-actions">' +
+            '<a class="linkbtn" href="index.html">Templates</a>' +
+            '<a class="linkbtn" href="video.html">Video studio</a>' +
+            '<button class="linkbtn" id="lock">' + (hasPin ? "Lock" : "Set PIN lock") + "</button>" +
+          "</div>" +
         "</div>" +
       "</header>"
     );
     root.appendChild(head);
 
     var wrap = el('<main class="page"></main>');
-    wrap.appendChild(el('<div class="page-head"><h1>Your invitations</h1><button class="btn solid" id="new">+ New invitation set</button></div>'));
+    wrap.appendChild(el('<div class="page-head"><h1>Your invitation studio</h1><button class="btn solid" id="new">+ New invitation set</button></div>'));
 
     if (!state.projects.length) {
-      wrap.appendChild(el('<p class="empty">No invitations yet. Tap <strong>New invitation set</strong> to start — pick an occasion, add the sub-events (Sagai, Haldi, Shaadi…), fill the details, and share the link.</p>'));
+      wrap.appendChild(el('<p class="empty">No invitations yet. Tap <strong>+ New invitation set</strong> to start — pick an occasion, add ceremonies (Sagai, Haldi, Shaadi…), customize gates, petals &amp; Gemini wording, and share a link.</p>'));
     } else {
       var grid = el('<div class="proj-grid"></div>');
       state.projects.forEach(function (p) {
@@ -496,7 +523,10 @@
     }
     root.appendChild(wrap);
 
-    $("#lock").addEventListener("click", function () { state.unlocked = false; state.screen = "login"; render(); });
+    $("#lock").addEventListener("click", function () {
+      if (hasPin) { state.unlocked = false; state.screen = "login"; render(); }
+      else renderLogin();
+    });
     $("#new").addEventListener("click", openTypeChooser);
   }
 
@@ -574,6 +604,11 @@
 
   /* ============================ editor ============================ */
   var previewTimer, previewSeq = 0;
+  function previewCardURL(card) {
+    return cardURL(card).then(function (url) {
+      return state.previewGate ? url : url.replace("#i=", "?preview=open#i=");
+    });
+  }
   function refreshPreview() {
     var card = currentCard(); var frame = $("#preview");
     var openBtn = $("#openfull"), copyBtn = $("#copyone");
@@ -584,9 +619,9 @@
     if (!card) { frame.src = "about:blank"; return; }
     var targetId = card.id, seq = ++previewSeq;
     previewTimer = setTimeout(async function () {
-      var url = await cardURL(card);
+      var url = await previewCardURL(card);
       if (seq === previewSeq && state.cid === targetId && frame && frame.isConnected) frame.src = url;
-    }, 450);
+    }, 350);
   }
 
   function renderEditor() {
@@ -618,9 +653,11 @@
       '<section class="prev-col">' +
         '<div class="prev-frame"><iframe id="preview" title="Live preview" referrerpolicy="no-referrer"></iframe></div>' +
         '<div class="prev-actions">' +
-          '<button class="btn sm" id="openfull">Open full</button>' +
-          '<button class="btn sm solid" id="copyone">Copy this link</button>' +
+          '<button class="btn sm" id="togglegate" type="button">' + (state.previewGate ? "Preview open card" : "Preview gate") + "</button>" +
+          '<button class="btn sm" id="openfull" type="button">Open full</button>' +
+          '<button class="btn sm solid" id="copyone" type="button">Copy this link</button>' +
         "</div>" +
+        (state.neonAvailable ? '<button class="btn sm wide ghost" id="saveshort" type="button">Save short cloud link (Neon DB)</button>' : "") +
         '<div id="sets"></div>' +
       "</section>"
     );
@@ -631,8 +668,15 @@
     $("#ptitle").addEventListener("input", function (e) { p.title = e.target.value; save(); });
     $("#addsub").addEventListener("click", openSubChooser);
     $("#shareall").addEventListener("click", function () { shareSet(null); });
+    $("#togglegate").addEventListener("click", function () {
+      state.previewGate = !state.previewGate;
+      $("#togglegate").textContent = state.previewGate ? "Preview open card" : "Preview gate";
+      refreshPreview();
+    });
     $("#openfull").addEventListener("click", async function () { var c = currentCard(); if (c) window.open(await cardURL(c), "_blank", "noopener"); });
     $("#copyone").addEventListener("click", async function () { var c = currentCard(); if (c) copyLink(await cardURL(c)); });
+    var shortBtn = $("#saveshort");
+    if (shortBtn) shortBtn.addEventListener("click", function () { openSaveShortModal(); });
 
     renderRail();
     renderForm();
@@ -805,12 +849,72 @@
 
     var add = el('<button class="btn ghost sm wide" id="addset">+ New set</button>');
     add.addEventListener("click", function () {
-      var name = prompt("Name this set (e.g. Only Sagai, Close family — all events):", "Guest set " + (p.sets.length + 1));
-      if (name == null) return;
-      p.sets.push({ id: uid(), name: name.trim() || "Guest set", cardIds: p.cards.map(function (c) { return c.id; }) });
-      save(); renderSets();
+      modal("New guest set", function (body, close) {
+        var form = el(
+          '<form class="ai-box">' +
+            '<label class="fld"><span class="fld-l">Set name</span>' +
+              '<input id="set-name-in" type="text" required value="Guest set ' + (p.sets.length + 1) + '" placeholder="e.g. Only Sagai, Close family">' +
+            "</label>" +
+            '<div class="ai-apply-bar"><button class="btn solid" type="submit">Create set</button></div>' +
+          "</form>"
+        );
+        body.appendChild(form);
+        var inp = $("#set-name-in", form);
+        inp.focus(); inp.select();
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          p.sets.push({ id: uid(), name: inp.value.trim() || "Guest set", cardIds: p.cards.map(function (c) { return c.id; }) });
+          save(); close(); renderSets();
+        });
+      });
     });
     box.appendChild(add);
+  }
+
+  function openSaveShortModal() {
+    var card = currentCard();
+    if (!card) return;
+    var cfg = buildConfig(card);
+    var defaultSlug = (card.name || cfg.heading || "invite").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") + "-" + card.id.slice(-4);
+    modal("Save short cloud link", function (body) {
+      var form = el(
+        '<form class="ai-box">' +
+          '<p class="muted sm">Save this invitation in Neon DB to share a clean short link instead of a long fragment URL.</p>' +
+          '<label class="fld"><span class="fld-l">Short link slug</span>' +
+            '<input id="short-slug" type="text" required value="' + esc(card.slug || defaultSlug) + '" pattern="[a-zA-Z0-9-]+">' +
+          "</label>" +
+          '<p class="form-err" id="short-err"></p>' +
+          '<div class="ai-apply-bar"><button class="btn solid" id="short-go" type="submit">Save &amp; copy link</button></div>' +
+        "</form>"
+      );
+      body.appendChild(form);
+      form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        var slug = $("#short-slug", form).value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+        var err = $("#short-err", form);
+        var btn = $("#short-go", form);
+        if (!slug) { err.textContent = "Enter a valid slug."; return; }
+        err.textContent = ""; btn.disabled = true; btn.textContent = "Saving…";
+        try {
+          if (!card.editToken) card.editToken = uid() + uid();
+          var res = await fetch("/api/invitations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: card.id, slug: slug, title: cfg.heading || cardLabel(card), config: cfg, editToken: card.editToken })
+          });
+          var data = await res.json();
+          if (!res.ok) throw new Error((data && data.error) || "Could not save short link.");
+          card.slug = (data.invitation && data.invitation.slug) || slug;
+          save();
+          var base = location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "invite.html");
+          copyLink(base + "?slug=" + encodeURIComponent(card.slug));
+        } catch (ex) {
+          err.textContent = ex.message || "Could not save short link.";
+        } finally {
+          btn.disabled = false; btn.textContent = "Save & copy link";
+        }
+      });
+    });
   }
 
   // Share a set (or the whole group when set is null) as one grouped link.
@@ -1153,7 +1257,17 @@
     var titleId = "modal_" + uid();
     var back = el('<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="' + titleId + '"><div class="modal-head"><h2 id="' + titleId + '">' + esc(title) + '</h2><button class="icbtn" id="mclose" aria-label="Close">✕</button></div><div class="modal-body"></div></div></div>');
     document.body.appendChild(back);
-    function onKey(e) { if (e.key === "Escape") close(); }
+    function onKey(e) {
+      if (e.key === "Escape") { close(); return; }
+      if (e.key === "Tab") {
+        var nodes = $$('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])', back)
+          .filter(function (elNode) { return elNode.offsetParent !== null; });
+        if (!nodes.length) return;
+        var first = nodes[0], last = nodes[nodes.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    }
     function close() {
       document.removeEventListener("keydown", onKey);
       back.remove();
@@ -1166,6 +1280,45 @@
     $("#mclose", back).focus();
   }
 
+  /* ============================ boot & template handoff ============================ */
+  function seedFromQuery() {
+    var q = new URLSearchParams(location.search);
+    var tplId = q.get("template");
+    var typeQ = q.get("type");
+    if (!tplId && !typeQ) return;
+    var tpl = tplId && Array.isArray(window.SHUBH_TEMPLATES)
+      ? window.SHUBH_TEMPLATES.find(function (t) { return t.id === tplId; })
+      : null;
+    var subKey = "shaadi";
+    if (tpl) {
+      subKey = ({ wedding: "shaadi", engagement: "sagai", reception: "reception", anniversary: "custom", birthday: "birthday", babyshower: "babyshower", housewarming: "griha", puja: "puja", party: "party" })[tpl.type] || "custom";
+    } else if (typeQ && SUBS[typeQ]) {
+      subKey = typeQ;
+    } else if (typeQ) {
+      subKey = ({ wedding: "shaadi", engagement: "sagai", housewarming: "griha" })[typeQ] || "custom";
+    }
+    var groupKey = ({ shaadi: "marriage", sagai: "marriage", reception: "marriage", birthday: "birthday", babyshower: "babyshower", griha: "housewarming", puja: "pooja", party: "party" })[subKey] || "custom";
+    var cardData = defaultData(subKey);
+    if (tpl) cardData.heading = tpl.name;
+    var card = { id: uid(), sub: subKey, name: tpl ? tpl.name : SUBS[subKey].label, template: tpl ? ("catalog-" + tpl.id) : templatesFor(subKey)[0].id, data: cardData };
+    var proj = { id: uid(), type: groupKey, title: (tpl ? tpl.name : GROUPS[groupKey].label), cards: [card], sets: [], createdAt: Date.now() };
+    state.projects.unshift(proj);
+    save();
+    state.pid = proj.id;
+    state.cid = card.id;
+    state.screen = "editor";
+    if (history.replaceState) history.replaceState(null, "", location.pathname);
+  }
+
   /* ============================ go ============================ */
+  seedFromQuery();
   render();
+  if (typeof fetch === "function" && /^https?:$/i.test(location.protocol) && !/\.github\.io$/i.test(location.hostname)) {
+    fetch("/api/health").then(function (r) { return r.ok ? r.json() : null; }).then(function (h) {
+      if (h && h.neonConfigured) {
+        state.neonAvailable = true;
+        if (state.screen === "editor" && currentProject()) renderEditor();
+      }
+    }).catch(function () {});
+  }
 })();

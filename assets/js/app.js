@@ -19,7 +19,7 @@
       gcal: "Add to Google Calendar", pcal: "Add to phone calendar",
       saveDateNote: "Save the date — add a reminder below so you don't miss it.",
       compliments: "With compliments", toHindi: "हिन्दी", toEnglish: "English",
-      allDesigns: "All designs", openInvitation: "Open Invitation", dear: "Dear ", withWord: "with",
+      allDesigns: "All designs", customize: "Customize", openInvitation: "Open Invitation", dear: "Dear ", withWord: "with",
       months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
       daysLong: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     },
@@ -30,7 +30,7 @@
       gcal: "गूगल कैलेंडर में जोड़ें", pcal: "फ़ोन कैलेंडर में जोड़ें",
       saveDateNote: "तिथि सुरक्षित रखें — नीचे रिमाइंडर जोड़ें ताकि आप न भूलें।",
       compliments: "शुभेच्छु", toHindi: "हिन्दी", toEnglish: "English",
-      allDesigns: "सभी डिज़ाइन", openInvitation: "निमंत्रण खोलें", dear: "प्रिय ", withWord: "एवं",
+      allDesigns: "सभी डिज़ाइन", customize: "कस्टमाइज़ करें", openInvitation: "निमंत्रण खोलें", dear: "प्रिय ", withWord: "एवं",
       months: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
       daysLong: ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"]
     }
@@ -257,8 +257,14 @@
 
   function sanitizeDoodleSvg(raw) {
     var s = String(raw || "").trim();
-    if (!s || !/^<svg\b/i.test(s) || /<(script|foreignObject|iframe|object|embed|image|style|a)\b/i.test(s)) return "";
-    if (/\bon[a-z]+\s*=|javascript:|data:text\/html/i.test(s)) return "";
+    if (!s) return "";
+    if (!/^<svg\b/i.test(s)) return "";
+    s = s.replace(/<(script|foreignObject|iframe|object|embed|image|style|a|use|animate|animateTransform|set|feImage)\b[\s\S]*?<\/\1>/gi, "");
+    s = s.replace(/<(script|foreignObject|iframe|object|embed|image|style|a|use|animate|animateTransform|set|feImage)\b[^>]*\/?>/gi, "");
+    s = s.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    s = s.replace(/\s+(?:xlink:)?href\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    if (/javascript:|data:text\/html|expression\s*\(|url\s*\(/i.test(s)) return "";
+    if (!/^<svg\b[^>]*>[\s\S]*<\/svg>$/i.test(s)) return "";
     return s;
   }
 
@@ -462,7 +468,13 @@
     h += '<div class="toast" id="toast" role="status" aria-live="polite"></div>';
     h += '<button class="lang-btn" id="lang-btn" type="button">' + esc(LANG === "hi" ? T("toEnglish") : T("toHindi")) + "</button>";
     var qNow = new URLSearchParams(location.search);
-    if (qNow.has("example") || qNow.has("template")) h += '<a class="back-btn" href="index.html">' + ICON("left") + esc(T("allDesigns")) + "</a>";
+    if (qNow.has("example") || qNow.has("template")) {
+      h += '<a class="back-btn" href="index.html">' + ICON("left") + esc(T("allDesigns")) + "</a>";
+      var custUrl = qNow.has("template")
+        ? ("builder.html?template=" + encodeURIComponent(qNow.get("template")))
+        : ("builder.html?type=" + encodeURIComponent(c.type || "wedding"));
+      h += '<a class="customize-fab" href="' + custUrl + '">' + esc(T("customize")) + " →</a>";
+    }
     return h;
   }
 
@@ -534,7 +546,7 @@
       : anim === "bhagwan" ? bhagwanEntryHTML(c.motif)
       : anim === "lotus-bloom" ? lotusGateHTML()
       : "";
-    return '<div class="gate gate-' + anim + '" id="gate">' +
+    return '<div class="gate gate-' + anim + '" id="gate" role="dialog" aria-modal="true" aria-label="Invitation cover">' +
       extra +
       '<div class="door l"><span class="knob"></span></div><div class="door r"><span class="knob"></span></div>' +
       '<div class="gate-card">' +
@@ -547,11 +559,21 @@
       pattern + "</div></div>";
   }
 
+  function trapKeyFocus(container, e) {
+    if (!container || e.key !== "Tab") return;
+    var nodes = $$('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', container)
+      .filter(function (el) { return el.offsetParent !== null; });
+    if (!nodes.length) return;
+    var first = nodes[0], last = nodes[nodes.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+
   /* ---------- behaviour ---------- */
   var activeCleanup = null;
   function wire(c) {
     if (activeCleanup) { activeCleanup(); activeCleanup = null; }
-    var audio = null, musicBtn = $("#music-btn"), cdTimer = null, gateTimer = null, lbKeyHandler = null;
+    var audio = null, musicBtn = $("#music-btn"), cdTimer = null, gateTimer = null, lbKeyHandler = null, gateKeyHandler = null;
     function setMusic(on) {
       if (!audio) return;
       if (on) { audio.play().then(function () { setBtn(true); }).catch(function () { setBtn(false); }); }
@@ -581,7 +603,12 @@
       document.body.classList.add("locked");
       var btn = $("#gate-btn");
       btn.focus({ preventScroll: true });
+      gateKeyHandler = function (e) {
+        if (!gate.classList.contains("open")) trapKeyFocus(gate, e);
+      };
+      document.addEventListener("keydown", gateKeyHandler);
       btn.addEventListener("click", function () {
+        if (gateKeyHandler) { document.removeEventListener("keydown", gateKeyHandler); gateKeyHandler = null; }
         setMusic(true);
         gate.classList.add("open");
         document.body.classList.remove("locked");
@@ -609,11 +636,12 @@
     var toast = $("#toast"), tt;
     function say(m) { toast.textContent = m; toast.classList.add("show"); clearTimeout(tt); tt = setTimeout(function () { toast.classList.remove("show"); }, 2600); }
 
-    /* language toggle — reload with ?lang= so every string re-renders cleanly */
+    /* language toggle — reload with ?lang= and preserve opened state */
     var langBtn = $("#lang-btn");
     if (langBtn) langBtn.addEventListener("click", function () {
       var u = new URL(location.href);
       u.searchParams.set("lang", LANG === "hi" ? "en" : "hi");
+      if (document.body.classList.contains("opened")) u.searchParams.set("opened", "1");
       location.href = u.toString();
     });
 
@@ -632,6 +660,7 @@
       lb.addEventListener("click", function (e) { if (e.target === lb) close(); });
       lbKeyHandler = function (e) {
         if (lb.hidden) return;
+        trapKeyFocus(lb, e);
         if (e.key === "Escape") close();
         else if (e.key === "ArrowLeft") show(idx - 1);
         else if (e.key === "ArrowRight") show(idx + 1);
@@ -651,6 +680,7 @@
       if (gateTimer) clearTimeout(gateTimer);
       if (tt) clearTimeout(tt);
       if (lbKeyHandler) document.removeEventListener("keydown", lbKeyHandler);
+      if (gateKeyHandler) document.removeEventListener("keydown", gateKeyHandler);
       if (window.InviteEffects && $("#fx") && $("#fx")._fxStop) $("#fx")._fxStop();
     };
   }
@@ -710,6 +740,7 @@
     c.gate = cfg.gate === false ? null : Object.assign({}, cfg.gate || {});
     c.pageTitle = cfg.pageTitle || [c.heading, c.names.join(" " + c.joiner + " ")].filter(has).join(" · ") || "Invitation";
     var q = new URLSearchParams(location.search);
+    if (q.get("preview") === "open" || q.get("opened") === "1") c.gate = null;
     c.guest = (q.get("to") || "").slice(0, 80);
 
     var langPick = q.get("lang") || cfg.lang || cfg.language || "en";
@@ -722,7 +753,7 @@
       : PALETTES[cfg.palette] || PALETTES[typeDef.palette] || PALETTES.maroon;
     applyPalette(palette, cfg.style || typeDef.style);
     if (cfg.motif) document.body.classList.add("motif-page", "motif-page-" + String(cfg.motif).replace(/[^a-z0-9-]/gi, ""));
-    if (isLightColor(palette.bg)) document.body.classList.add("mode-light");
+    if (isLightColor(palette.bg) && !cfg.motif) document.body.classList.add("mode-light");
     document.body.classList.add("density-" + (cfg.density === "comfortable" ? "comfortable" : "compact"));
     var entrance = /^(rise|zoom|fade|slide|flip|drop|blur|pop|pan|tilt)$/.test(cfg.entrance || "") ? cfg.entrance : (typeDef.entrance || "rise");
     document.body.classList.add("enter-" + entrance);
@@ -772,15 +803,45 @@
     }
 
     var params = new URLSearchParams(location.search);
+    var slug = params.get("slug");
+    if (slug && /^[a-z0-9-]+$/i.test(slug) && /^https?:$/i.test(location.protocol)) {
+      try {
+        var dbRes = await fetch("/api/invitations?slug=" + encodeURIComponent(slug));
+        if (dbRes.ok) {
+          var dbJson = await dbRes.json();
+          if (dbJson && dbJson.invitation && dbJson.invitation.config) {
+            window.INVITE = dbJson.invitation.config;
+            await start();
+            return;
+          }
+        }
+      } catch (e) {}
+    }
+
     var templateId = params.get("template");
     if (templateId && Array.isArray(window.SHUBH_TEMPLATES)) {
       var selectedTemplate = window.SHUBH_TEMPLATES.find(function (t) { return t.id === templateId; });
       if (selectedTemplate) {
+        var isCouple = ["wedding", "divine-wedding", "engagement", "anniversary"].indexOf(selectedTemplate.category) > -1;
         window.INVITE = Object.assign({}, selectedTemplate.config, {
-          names: selectedTemplate.category === "wedding" || selectedTemplate.category === "engagement" ? ["Your Name", "Partner Name"] : ["Your Family"],
+          topLine: "॥ श्री गणेशाय नमः ॥",
+          names: isCouple ? ["Aarav", "Ananya"] : ["Sharma Family"],
           heading: selectedTemplate.name,
-          date: "Add your date and time",
-          place: "Add your venue",
+          date: "2027-02-21T19:00",
+          place: "Jaipur",
+          shloka: selectedTemplate.description || "With joyful hearts, we invite you to celebrate this auspicious occasion together.",
+          invitation: {
+            hosts: "With the blessings of our families",
+            message: "We warmly invite you and your family to grace the celebration and bless us with your presence."
+          },
+          events: isCouple ? [
+            { title: "Mehendi", date: "Sat, 20 Feb", time: "1:00 PM", venue: "Garden Courtyard", note: "Attire: Festive green" },
+            { title: "Sangeet", date: "Sat, 20 Feb", time: "7:30 PM", venue: "Grand Ballroom", note: "Music & dance evening" },
+            { title: "Shubh Vivah", date: "Sun, 21 Feb", time: "7:00 PM", venue: "Royal Lawns, Jaipur", note: "Dinner to follow" }
+          ] : [
+            { title: selectedTemplate.name, date: "Sun, 21 Feb", time: "7:00 PM", venue: "Celebration Hall, Jaipur", note: "Followed by dinner & prasad" }
+          ],
+          venue: { name: "The Royal Palace", address: "Bhawani Singh Road, Jaipur" },
           photos: { cover: "none", gallery: "none" },
           music: "none",
           gate: { title: "You are warmly invited" }

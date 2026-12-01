@@ -24,11 +24,18 @@
     { type: "party",        label: "Party",              cat: "party" }
   ];
   (window.SHUBH_TEMPLATES || []).forEach(function (t) {
-    var cat = ({ wedding: "family", engagement: "family", anniversary: "family", birthday: "kids", baby: "kids", house: "home", puja: "home", festival: "home", party: "party" })[t.category] || "family";
-    DESIGNS.push({ id: t.id, type: t.type, label: t.name, cat: cat, catalog: true, config: t.config });
+    var cat = ({ wedding: "family", "divine-wedding": "family", engagement: "family", anniversary: "family", birthday: "kids", baby: "kids", house: "home", puja: "home", "divine-puja": "home", festival: "home", party: "party" })[t.category] || "family";
+    var isDivine = t.category === "divine-wedding" || t.category === "divine-puja" || Boolean(t.config && t.config.motif);
+    DESIGNS.push({ id: t.id, type: t.type, label: t.name, cat: cat, divine: isDivine, category: t.category, catalog: true, config: t.config });
   });
-  var FX_WORDS = { petals: "falling petals", confetti: "confetti", balloons: "balloons", hearts: "hearts", sparkles: "sparkles", bubbles: "bubbles" };
-  var DECOR_WORDS = { toran: "toran", bunting: "bunting", bells: "temple bells", mandala: "mandala", diyas: "diyas", arch: "temple arch", florals: "floral corners" };
+  var FX_WORDS = {
+    petals: "marigold petals", rosePetals: "rose petals", lotusPetals: "lotus petals",
+    jasminePetals: "mogra petals", cherryPetals: "cherry petals", goldLeaves: "gold leaf",
+    feathers: "peacock feathers", embers: "sacred embers",
+    confetti: "confetti", balloons: "balloons", hearts: "hearts", sparkles: "sparkles", bubbles: "bubbles"
+  };
+  var DECOR_WORDS = { toran: "toran", bunting: "bunting", bells: "temple bells", mandala: "mandala", diyas: "diyas", arch: "temple arch", florals: "floral corners", lotus: "lotus" };
+  var MOTIF_NAMES = { krishna: "Radha Krishna", radha: "Radha Rani", shiv: "Shiv Parvati", "ram-sita": "Sita Ram", ganesh: "Shri Ganesh", lakshmi: "Lakshmi", saraswati: "Saraswati" };
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -68,6 +75,7 @@
       h += "</div>";
     }
     if (decor.indexOf("mandala") > -1) h += '<div class="m-mandala"></div>';
+    if (decor.indexOf("lotus") > -1) h += '<div class="m-lotus"></div>';
     if (decor.indexOf("diyas") > -1) h += '<span class="m-diya l"></span><span class="m-diya r"></span>';
     return h;
   }
@@ -95,22 +103,31 @@
     var decor = (cfg.decor || T.decor);
     var feats = fx.map(function (f) { return FX_WORDS[f]; }).concat(decor.map(function (x) { return DECOR_WORDS[x]; })).filter(Boolean);
     var vars = "--bg:" + P.bg + ";--bg-deep:" + P.bgDeep + ";--glow:" + P.glow + ";--accent:" + P.accent + ";--accent-soft:" + P.accentSoft + ";--text:" + P.text;
-    return '<a class="card reveal" data-cat="' + d.cat + '" href="invite.html?' + (d.catalog ? "template" : "example") + '=' + (d.id || d.type) + '" style="' + vars + '">' +
-      '<div class="phone style-' + style + '" aria-hidden="true">' +
-        miniDecor(decor) + miniFx(fx[0]) +
-        '<div class="m-body">' +
-          miniEmblem(cfg.emblem || T.emblem) +
-          (has(cfg.topLine) ? '<p class="m-top" lang="sa">' + esc(cfg.topLine) + "</p>" : "") +
-          (names.length ? '<p class="m-names">' + names.map(function (n) { return '<span class="m-gold">' + esc(n) + "</span>"; }).join('<span class="m-join">' + esc(joiner) + "</span>") + "</p>" : "") +
-          (has(heading) ? '<p class="m-heading">' + esc(heading) + "</p>" : "") +
-          '<p class="m-when">' + esc(when(cfg)) + "</p>" +
+    var previewHref = "invite.html?" + (d.catalog ? "template" : "example") + "=" + (d.id || d.type);
+    var customizeHref = d.catalog ? ("builder.html?template=" + encodeURIComponent(d.id)) : ("builder.html?type=" + encodeURIComponent(d.type));
+    var searchHay = [d.label, d.type, d.category, cfg.palette, cfg.motif, MOTIF_NAMES[cfg.motif]].concat(feats).filter(Boolean).join(" ").toLowerCase();
+    var motifBadge = cfg.motif && MOTIF_NAMES[cfg.motif] ? '<span class="m-motif-tag">' + esc(MOTIF_NAMES[cfg.motif]) + "</span>" : "";
+    return '<article class="card reveal" data-cat="' + d.cat + '" data-divine="' + (d.divine ? "1" : "0") + '" data-q="' + esc(searchHay) + '" style="' + vars + '">' +
+      '<a class="card-link" href="' + previewHref + '">' +
+        '<div class="phone style-' + style + '" aria-hidden="true">' +
+          motifBadge + miniDecor(decor) + miniFx(fx[0]) +
+          '<div class="m-body">' +
+            miniEmblem(cfg.emblem || T.emblem) +
+            (has(cfg.topLine) ? '<p class="m-top" lang="sa">' + esc(cfg.topLine) + "</p>" : "") +
+            (names.length ? '<p class="m-names">' + names.map(function (n) { return '<span class="m-gold">' + esc(n) + "</span>"; }).join('<span class="m-join">' + esc(joiner) + "</span>") + "</p>" : "") +
+            (has(heading) ? '<p class="m-heading">' + esc(heading) + "</p>" : "") +
+            '<p class="m-when">' + esc(when(cfg)) + "</p>" +
+          "</div>" +
         "</div>" +
-      "</div>" +
-      '<div class="card-body">' +
-        "<h3>" + esc(d.label) + "</h3>" +
-        '<p class="feats">' + esc(cap(feats.slice(0, 4).join(" · "))) + "</p>" +
-        '<span class="view">View invitation <span aria-hidden="true">→</span></span>' +
-      "</div></a>";
+        '<div class="card-body">' +
+          "<h3>" + esc(d.label) + "</h3>" +
+          '<p class="feats">' + esc(cap(feats.slice(0, 4).join(" · "))) + "</p>" +
+        "</div>" +
+      "</a>" +
+      '<div class="card-actions">' +
+        '<a class="view" href="' + previewHref + '">Preview <span aria-hidden="true">→</span></a>' +
+        '<a class="cust-btn" href="' + customizeHref + '">Customize</a>' +
+      "</div></article>";
   }
 
   async function start() {
@@ -151,15 +168,19 @@
     }
     Array.prototype.forEach.call(grid.querySelectorAll(".card"), wireCard);
 
-    /* filters */
+    /* filters + search */
     var chips = Array.prototype.slice.call(document.querySelectorAll(".chip"));
+    var searchIn = document.getElementById("search");
     var count = document.getElementById("count");
     var currentFilter = "all";
     function apply(f) {
       currentFilter = f;
+      var q = searchIn ? searchIn.value.trim().toLowerCase() : "";
       var n = 0;
       Array.prototype.forEach.call(grid.querySelectorAll(".card"), function (c) {
-        var show = f === "all" || c.getAttribute("data-cat") === f;
+        var catOk = f === "all" || (f === "divine" ? c.getAttribute("data-divine") === "1" : c.getAttribute("data-cat") === f);
+        var qOk = !q || (c.getAttribute("data-q") || "").indexOf(q) > -1;
+        var show = catOk && qOk;
         c.hidden = !show;
         if (show) { n++; c.classList.add("in"); }
       });
@@ -167,6 +188,7 @@
       count.textContent = n + (n === 1 ? " design" : " designs");
     }
     chips.forEach(function (ch) { ch.addEventListener("click", function () { apply(ch.getAttribute("data-f")); }); });
+    if (searchIn) searchIn.addEventListener("input", function () { apply(currentFilter); });
     apply("all");
 
     for (var i = 0; i < DESIGNS.length; i++) {

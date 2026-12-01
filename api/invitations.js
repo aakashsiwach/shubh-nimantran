@@ -1,5 +1,6 @@
 "use strict";
 
+var crypto = require("node:crypto");
 var neon = require("./_neon");
 
 function parseBody(req) {
@@ -12,6 +13,10 @@ function parseBody(req) {
 
 function cleanSlug(raw) {
   return String(raw || "").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+}
+
+function hashToken(tok) {
+  return crypto.createHash("sha256").update(String(tok || "")).digest("hex");
 }
 
 module.exports = async function handler(req, res) {
@@ -32,24 +37,47 @@ module.exports = async function handler(req, res) {
       );
       var row = found.rows && found.rows[0];
       if (!row) { res.status(404).json({ error: "Invitation not found." }); return; }
-      res.status(200).json({ invitation: row });
+      var safeCfg = Object.assign({}, row.config || {});
+      delete safeCfg._editTokenHash;
+      res.status(200).json({ invitation: Object.assign({}, row, { config: safeCfg }) });
       return;
     }
 
     if (req.method === "POST") {
       var body = parseBody(req);
       var postSlug = cleanSlug(body.slug || body.title);
-      if (!postSlug || !body.config || typeof body.config !== "object") {
+      if (!postSlug || !body.config || typeof body.config !== "object" || Array.isArray(body.config)) {
         res.status(400).json({ error: "Provide valid slug and config object." });
         return;
       }
+      var serializedSize = JSON.stringify(body.config).length;
+      if (serializedSize > 120000) {
+        res.status(413).json({ error: "Invitation payload is too large." });
+        return;
+      }
+
+      var editToken = String(body.editToken || "").trim();
+      var existing = await neon.queryNeon(
+        "SELECT config->>'_editTokenHash' AS token_hash FROM invitations WHERE slug = $1 LIMIT 1",
+        [postSlug]
+      );
+      var existingHash = existing.rows && existing.rows[0] && existing.rows[0].token_hash;
+      if (existingHash && (!editToken || hashToken(editToken) !== existingHash)) {
+        res.status(403).json({ error: "This short link slug is already claimed. Pick another slug or use the original browser." });
+        return;
+      }
+
+      var cfgToStore = Object.assign({}, body.config);
+      if (editToken) cfgToStore._editTokenHash = hashToken(editToken);
+      else delete cfgToStore._editTokenHash;
+
       var id = String(body.id || postSlug).slice(0, 80);
       var title = String(body.title || postSlug).slice(0, 140);
       var saved = await neon.queryNeon(
         "INSERT INTO invitations (id, slug, title, config) VALUES ($1, $2, $3, $4::jsonb) " +
         "ON CONFLICT (slug) DO UPDATE SET title = EXCLUDED.title, config = EXCLUDED.config, updated_at = NOW() " +
         "RETURNING id, slug, title, updated_at",
-        [id, postSlug, title, JSON.stringify(body.config)]
+        [id, postSlug, title, JSON.stringify(cfgToStore)]
       );
       res.status(200).json({ ok: true, invitation: (saved.rows && saved.rows[0]) || { id: id, slug: postSlug, title: title } });
       return;

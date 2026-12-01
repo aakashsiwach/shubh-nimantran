@@ -61,7 +61,8 @@ html, body {
   padding: clamp(14px, 3.6vw, 22px);
   display: flex;
   box-shadow: 0 12px 34px rgba(62, 71, 43, 0.12);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 @media (max-width: 480px) {
@@ -73,6 +74,9 @@ html, body {
 
 .card-frame {
   flex: 1;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   border: 1px solid var(--card-border);
   outline: 1px solid rgba(197, 155, 71, 0.22);
   outline-offset: -6px;
@@ -424,6 +428,8 @@ html, body {
 
 .carousel-wrap {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -433,6 +439,9 @@ html, body {
 }
 
 .swipe-row {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   display: flex;
   gap: 12px;
   overflow-x: auto;

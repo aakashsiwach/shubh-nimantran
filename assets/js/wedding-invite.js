@@ -333,10 +333,12 @@
   }
 
   /* ---------------- Modal Helpers ---------------- */
+  var lastModalTrigger = null;
   function openModal(html) {
     var modalBackdrop = $("#modal-backdrop");
     var modalBody = $("#modal-body");
     if (!modalBackdrop || !modalBody) return;
+    lastModalTrigger = document.activeElement;
     modalBody.innerHTML = html;
     modalBackdrop.hidden = false;
     $("#modal-close").focus();
@@ -348,6 +350,10 @@
     if (!modalBackdrop || !modalBody) return;
     modalBackdrop.hidden = true;
     modalBody.innerHTML = "";
+    if (lastModalTrigger && lastModalTrigger.isConnected && typeof lastModalTrigger.focus === "function") {
+      lastModalTrigger.focus();
+    }
+    lastModalTrigger = null;
   }
 
   function openEventFullscreen(ev) {
@@ -460,6 +466,29 @@
     setupCarousel("photos-row", "photos-dots");
 
     var wishesForm = $("#wishes-form");
+    var neonWishesReady = false;
+    if (typeof fetch === "function" && /^https?:$/i.test(location.protocol) && !/\.github\.io$/i.test(location.hostname)) {
+      fetch("/api/health")
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (h) {
+          if (!h || !h.neonConfigured) return;
+          neonWishesReady = true;
+          return fetch("/api/wishes?slug=" + encodeURIComponent(INVITE_DATA.slug || "default"))
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+              var feedEl = $("#wishes-feed");
+              if (!feedEl || !data || !Array.isArray(data.wishes)) return;
+              data.wishes.forEach(function (w) {
+                var note = document.createElement("div");
+                note.className = "wish-note";
+                note.innerHTML = '<p class="wish-note-msg">"' + esc(w.message) + '"</p><p class="wish-note-by">' + esc(w.guest_name) + "</p>";
+                feedEl.appendChild(note);
+              });
+            });
+        })
+        .catch(function () {});
+    }
+
     if (wishesForm) {
       wishesForm.addEventListener("submit", function (e) {
         e.preventDefault();
@@ -482,8 +511,7 @@
           feedEl.prepend(note);
         }
 
-        // Persist to Neon DB via /api/wishes when deployed on Vercel (gracefully ignored on static GitHub Pages).
-        if (typeof fetch === "function" && /^https?:$/i.test(location.protocol)) {
+        if (neonWishesReady && typeof fetch === "function") {
           fetch("/api/wishes", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -495,23 +523,6 @@
         window.open(waUrl, "_blank", "noopener,noreferrer");
         wishesForm.reset();
       });
-
-      // Load existing wishes from Neon DB when available on Vercel.
-      if (typeof fetch === "function" && /^https?:$/i.test(location.protocol)) {
-        fetch("/api/wishes?slug=" + encodeURIComponent(INVITE_DATA.slug || "default"))
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (data) {
-            var feedEl = $("#wishes-feed");
-            if (!feedEl || !data || !Array.isArray(data.wishes)) return;
-            data.wishes.forEach(function (w) {
-              var note = document.createElement("div");
-              note.className = "wish-note";
-              note.innerHTML = '<p class="wish-note-msg">"' + esc(w.message) + '"</p><p class="wish-note-by">' + esc(w.guest_name) + "</p>";
-              feedEl.appendChild(note);
-            });
-          })
-          .catch(function () {});
-      }
     }
 
     var albumInput = $("#album-file-input");
