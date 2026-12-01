@@ -1,6 +1,7 @@
 "use strict";
 
 var neon = require("./_neon");
+var rateLimit = require("./_rate-limit");
 
 function parseBody(req) {
   if (!req || req.body == null) return {};
@@ -34,6 +35,11 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method === "POST") {
+      var rl = rateLimit.checkRateLimit(req, { prefix: "wishes", limit: 15, windowMs: 60000 });
+      if (!rl.allowed) {
+        res.status(429).json({ error: "Too many wishes submitted. Please wait " + rl.retryAfterSec + "s." });
+        return;
+      }
       var body = parseBody(req);
       var postSlug = cleanSlug(body.inviteSlug || body.slug);
       var guestName = String(body.guestName || "").trim().slice(0, 80);

@@ -256,9 +256,11 @@
   }
 
   function sanitizeDoodleSvg(raw) {
+    if (typeof window !== "undefined" && window.SHUBH_SANITIZE && typeof window.SHUBH_SANITIZE.sanitizeSvg === "function") {
+      return window.SHUBH_SANITIZE.sanitizeSvg(raw);
+    }
     var s = String(raw || "").trim();
-    if (!s) return "";
-    if (!/^<svg\b/i.test(s)) return "";
+    if (!s || !/^<svg\b/i.test(s)) return "";
     s = s.replace(/<(script|foreignObject|iframe|object|embed|image|style|a|use|animate|animateTransform|set|feImage)\b[\s\S]*?<\/\1>/gi, "");
     s = s.replace(/<(script|foreignObject|iframe|object|embed|image|style|a|use|animate|animateTransform|set|feImage)\b[^>]*\/?>/gi, "");
     s = s.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
@@ -636,13 +638,18 @@
     var toast = $("#toast"), tt;
     function say(m) { toast.textContent = m; toast.classList.add("show"); clearTimeout(tt); tt = setTimeout(function () { toast.classList.remove("show"); }, 2600); }
 
-    /* language toggle — reload with ?lang= and preserve opened state */
+    /* language toggle — re-render in-place preserving opened state & scroll position */
     var langBtn = $("#lang-btn");
     if (langBtn) langBtn.addEventListener("click", function () {
-      var u = new URL(location.href);
-      u.searchParams.set("lang", LANG === "hi" ? "en" : "hi");
-      if (document.body.classList.contains("opened")) u.searchParams.set("opened", "1");
-      location.href = u.toString();
+      var nextLang = LANG === "hi" ? "en" : "hi";
+      var y = window.scrollY || 0;
+      if (history.replaceState) {
+        var u = new URL(location.href);
+        u.searchParams.set("lang", nextLang);
+        if (document.body.classList.contains("opened")) u.searchParams.set("opened", "1");
+        history.replaceState(null, "", u.toString());
+      }
+      start({ skipGate: true, langOverride: nextLang, scrollY: y });
     });
 
 
@@ -714,7 +721,8 @@
   }
 
   var renderToken = 0;
-  async function start() {
+  async function start(opts) {
+    var options = opts || {};
     var myToken = ++renderToken;
     if (activeCleanup) { activeCleanup(); activeCleanup = null; }
     observed = false;
@@ -740,10 +748,10 @@
     c.gate = cfg.gate === false ? null : Object.assign({}, cfg.gate || {});
     c.pageTitle = cfg.pageTitle || [c.heading, c.names.join(" " + c.joiner + " ")].filter(has).join(" · ") || "Invitation";
     var q = new URLSearchParams(location.search);
-    if (q.get("preview") === "open" || q.get("opened") === "1") c.gate = null;
+    if (options.skipGate || q.get("preview") === "open" || q.get("opened") === "1") c.gate = null;
     c.guest = (q.get("to") || "").slice(0, 80);
 
-    var langPick = q.get("lang") || cfg.lang || cfg.language || "en";
+    var langPick = options.langOverride || q.get("lang") || cfg.lang || cfg.language || "en";
     LANG = langPick === "hi" ? "hi" : "en";
     c.lang = LANG;
 
@@ -768,6 +776,9 @@
     var app = $("#app");
     app.innerHTML = build(c) + (c.gate ? gateHTML(c) : "");
     wire(c);
+    if (typeof options.scrollY === "number" && options.scrollY > 0) {
+      window.scrollTo(0, options.scrollY);
+    }
   }
 
   /* Decode an invitation packed into the link (#i=… made by the builder).
@@ -877,6 +888,13 @@
 
   window.addEventListener("hashchange", function () {
     if (/[#&]i=/.test(location.hash || "")) boot();
+  });
+
+  window.addEventListener("message", function (e) {
+    if (e.origin !== location.origin || !e.data || e.data.type !== "shubh-preview-update") return;
+    if (!e.data.config || typeof e.data.config !== "object" || Array.isArray(e.data.config)) return;
+    window.INVITE = e.data.config;
+    start({ skipGate: true, scrollY: window.scrollY || 0 });
   });
 
   boot();

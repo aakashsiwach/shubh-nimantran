@@ -2,6 +2,7 @@
 
 var crypto = require("node:crypto");
 var neon = require("./_neon");
+var rateLimit = require("./_rate-limit");
 
 function parseBody(req) {
   if (!req || req.body == null) return {};
@@ -44,6 +45,12 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method === "POST") {
+      var rl = rateLimit.checkRateLimit(req, { prefix: "invitations", limit: 20, windowMs: 60000 });
+      if (!rl.allowed) {
+        res.status(429).json({ error: "Too many requests. Please wait " + rl.retryAfterSec + "s and try again." });
+        return;
+      }
+
       var body = parseBody(req);
       var postSlug = cleanSlug(body.slug || body.title);
       if (!postSlug || !body.config || typeof body.config !== "object" || Array.isArray(body.config)) {
@@ -56,15 +63,23 @@ module.exports = async function handler(req, res) {
         return;
       }
 
-      var editToken = String(body.editToken || "").trim();
+      var headerToken = req.headers && (req.headers["x-edit-token"] || req.headers["X-Edit-Token"]);
+      var editToken = String(headerToken || body.editToken || "").trim();
       var existing = await neon.queryNeon(
-        "SELECT config->>'_editTokenHash' AS token_hash FROM invitations WHERE slug = $1 LIMIT 1",
+        "SELECT slug, config->>'_editTokenHash' AS token_hash FROM invitations WHERE slug = $1 LIMIT 1",
         [postSlug]
       );
-      var existingHash = existing.rows && existing.rows[0] && existing.rows[0].token_hash;
-      if (existingHash && (!editToken || hashToken(editToken) !== existingHash)) {
-        res.status(403).json({ error: "This short link slug is already claimed. Pick another slug or use the original browser." });
-        return;
+      var existingRow = existing.rows && existing.rows[0];
+      if (existingRow) {
+        var existingHash = existingRow.token_hash;
+        if (!existingHash) {
+          res.status(409).json({ error: "This short link slug already exists and is locked from public overwrite." });
+          return;
+        }
+        if (!editToken || hashToken(editToken) !== existingHash) {
+          res.status(403).json({ error: "This short link slug is already claimed. Pick another slug or use the original recovery key." });
+          return;
+        }
       }
 
       var cfgToStore = Object.assign({}, body.config);

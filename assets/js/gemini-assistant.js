@@ -207,17 +207,20 @@
   }
 
   function sanitizeSvg(raw) {
+    if (typeof window !== "undefined" && window.SHUBH_SANITIZE && typeof window.SHUBH_SANITIZE.sanitizeSvg === "function") {
+      return window.SHUBH_SANITIZE.sanitizeSvg(raw);
+    }
     var s = String(raw || "").trim();
     if (!s) return "";
     if (s.indexOf("```") === 0) {
       s = s.replace(/^```(?:svg|xml)?\s*/i, "").replace(/\s*```$/, "").trim();
     }
     if (!/^<svg\b/i.test(s)) return "";
-    // Strip unsafe tags and inline event handlers / javascript URLs
-    s = s.replace(/<(script|foreignObject|iframe|object|embed|image|style|a)\b[\s\S]*?<\/\1>/gi, "");
-    s = s.replace(/<(script|foreignObject|iframe|object|embed|image|style|a)\b[^>]*\/?>/gi, "");
+    s = s.replace(/<(script|foreignObject|iframe|object|embed|image|style|a|use|animate|animateTransform|set|feImage)\b[\s\S]*?<\/\1>/gi, "");
+    s = s.replace(/<(script|foreignObject|iframe|object|embed|image|style|a|use|animate|animateTransform|set|feImage)\b[^>]*\/?>/gi, "");
     s = s.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
     s = s.replace(/\s+(?:xlink:)?href\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    if (/javascript:|data:text\/html|expression\s*\(|url\s*\(/i.test(s)) return "";
     if (!/^<svg\b[^>]*>[\s\S]*<\/svg>$/i.test(s)) return "";
     return s;
   }

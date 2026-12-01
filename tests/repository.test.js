@@ -17,7 +17,7 @@ function filesUnder(dir) {
 }
 
 test("all project JavaScript files parse", () => {
-  const files = ["config.js", ...filesUnder("assets/js"), ...filesUnder("examples"), ...filesUnder("api")];
+  const files = ["config.js", "server.js", ...filesUnder("assets/js"), ...filesUnder("examples"), ...filesUnder("api")];
   for (const file of files) {
     const result = spawnSync(process.execPath, ["--check", path.join(root, file)], { encoding: "utf8" });
     assert.equal(result.status, 0, `${file} failed syntax check:\n${result.stderr}`);
@@ -449,8 +449,8 @@ test("Vercel config, Neon schema, and serverless API endpoints behave cleanly", 
 
     global.fetch = async (url, init) => {
       const q = JSON.parse(init.body);
-      if (/SELECT config->>'_editTokenHash'/.test(q.query)) {
-        return { ok: true, status: 200, json: async () => ({ rows: [{ token_hash: validHash }] }) };
+      if (/SELECT .*config->>'_editTokenHash'/.test(q.query)) {
+        return { ok: true, status: 200, json: async () => ({ rows: [{ slug: "test-slug", token_hash: validHash }] }) };
       }
       if (/SELECT id, slug, title, config/.test(q.query)) {
         return {
@@ -517,4 +517,72 @@ test("gallery categorization, SVG XSS hardening, builder handoff, and video cate
 
   assert.match(read("video.html"), /id="category"/);
   assert.match(read("assets/js/video.js"), /fillTemplates/);
+});
+
+test("core SVG sanitizer, QR generator, rate limiter, unclaimed slug 409, and Render server work", async () => {
+  const san = require("../assets/js/core/sanitize");
+  const evil = '<svg viewBox="0 0 80 80" onclick="alert(1)"><script>x()</script><use href="#a"/><animateTransform/><path d="M0 0h10" fill="currentColor"/></svg>';
+  const clean = san.sanitizeSvg(evil);
+  assert.doesNotMatch(clean, /script|onclick|use|animateTransform|href/i);
+  assert.match(clean, /<path d="M0 0h10" fill="currentColor"\/>/);
+  assert.equal(san.sanitizeSvg('<svg><path d="M0 0"/>hello</svg>'), "");
+
+  const qr = require("../assets/js/core/qr");
+  const mat = qr.encodeMatrix("https://shubh-nimantran-ashen.vercel.app/invite.html?slug=aarav-ananya");
+  assert.equal(mat.matrix[0][0], 1);
+  assert.equal(mat.matrix[3][3], 1);
+  assert.equal(mat.matrix[0][mat.size - 1], 1);
+  assert.equal(mat.matrix[mat.size - 1][0], 1);
+  const svg = qr.toSvg("https://example.com");
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.throws(() => qr.encodeMatrix("x".repeat(2500)), /too long/i);
+
+  const rl = require("../api/_rate-limit");
+  rl.resetRateLimits();
+  for (let i = 0; i < 3; i++) {
+    assert.equal(rl.checkRateLimit({ headers: { "x-forwarded-for": "1.2.3.4" } }, { prefix: "t", limit: 3 }).allowed, true);
+  }
+  assert.equal(rl.checkRateLimit({ headers: { "x-forwarded-for": "1.2.3.4" } }, { prefix: "t", limit: 3 }).allowed, false);
+  rl.resetRateLimits();
+
+  // Verify 409 Conflict for unclaimed legacy slug + header x-edit-token support
+  const prevDb = process.env.DATABASE_URL;
+  const origFetch = global.fetch;
+  process.env.DATABASE_URL = "postgres://u:p@db.example.neon.tech/neondb";
+  try {
+    global.fetch = async (url, init) => {
+      const q = JSON.parse(init.body);
+      if (/SELECT slug, config->>'_editTokenHash'/.test(q.query)) {
+        return { ok: true, status: 200, json: async () => ({ rows: [{ slug: "legacy", token_hash: null }] }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ rows: [] }) };
+    };
+    const res409 = { statusCode: 0, payload: null, status(c) { this.statusCode = c; return this; }, json(v) { this.payload = v; return this; } };
+    await require("../api/invitations")({
+      method: "POST",
+      headers: { "x-forwarded-for": "5.6.7.8", "x-edit-token": "mykey" },
+      body: { slug: "legacy", config: { heading: "Test" } }
+    }, res409);
+    assert.equal(res409.statusCode, 409);
+  } finally {
+    global.fetch = origFetch;
+    if (prevDb === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDb;
+  }
+
+  // Verify Render server.js adapter & deployment files
+  const srv = require("../server");
+  assert.equal(typeof srv.createApp, "function");
+  assert.match(read("render.yaml"), /startCommand:\s*npm start/);
+  assert.match(read(".env.example"), /DATABASE_URL=/);
+  const vCfg = JSON.parse(read("vercel.json"));
+  assert.ok(vCfg.headers[0].headers.some((h) => h.key === "Content-Security-Policy"));
+
+  // Verify live preview postMessage, QR button, and SHA-256 PIN hashing wiring
+  assert.match(read("builder.html"), /core\/qr\.js/);
+  assert.match(read("invite.html"), /core\/sanitize\.js/);
+  assert.match(read("assets/js/builder.js"), /shubh-preview-update/);
+  assert.match(read("assets/js/builder.js"), /hashPin/);
+  assert.match(read("assets/js/app.js"), /shubh-preview-update/);
+  assert.match(read("assets/js/app.js"), /langOverride/);
 });

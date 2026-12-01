@@ -1,9 +1,10 @@
 # Dual Deployment Guide: GitHub Pages + Vercel + Neon Free DB
 
-Shubh Nimantran is structured so the **exact same repository** deploys to both **GitHub Pages** and **Vercel**:
+Shubh Nimantran is structured so the **exact same repository** deploys across **GitHub Pages**, **Vercel**, and **Render**:
 
 - **GitHub Pages** serves the static root (`index.html`, `builder.html`, `invite.html`, `group.html`, `video.html`, `wedding-invite.html`, `assets/*`) with zero build step and zero server cost.
-- **Vercel** serves the same static site **plus** Node.js Serverless Functions under `/api/*` for **Neon PostgreSQL** persistence and optional React / 3D upgrades.
+- **Vercel** serves the same static site **plus** Node.js Serverless Functions under `/api/*` for **Neon PostgreSQL** persistence.
+- **Render** runs [server.js](server.js) (`npm start`, configured via [render.yaml](render.yaml)) serving the exact same static site + `/api/*` routes.
 
 ---
 

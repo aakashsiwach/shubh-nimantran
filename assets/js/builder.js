@@ -405,10 +405,22 @@
   function cardLabel(card) { return card.name || SUBS[card.sub].label; }
 
   /* ============================ state ============================ */
+  async function hashPin(pin, salt) {
+    var msg = String(salt || "") + ":" + String(pin || "");
+    if (typeof crypto !== "undefined" && crypto.subtle && typeof TextEncoder !== "undefined") {
+      var digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msg));
+      return Array.from(new Uint8Array(digest)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+    }
+    // Lightweight fallback hash only if WebCrypto is unavailable (e.g. insecure file:// context)
+    var h = 2166136261;
+    for (var i = 0; i < msg.length; i++) { h ^= msg.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return "fnv-" + (h >>> 0).toString(16);
+  }
+
   var savedUser = readJSON(USER_KEY, null);
   var state = {
     user: savedUser || { contact: "Local Studio", pin: "", guest: true },
-    unlocked: !(savedUser && savedUser.pin),
+    unlocked: !(savedUser && (savedUser.pinHash || savedUser.pin)),
     projects: readJSON(DATA_KEY, []),
     screen: "dashboard",
     pid: null,
@@ -429,7 +441,7 @@
 
   /* ============================ login ============================ */
   function renderLogin() {
-    var existing = state.user && state.user.pin ? state.user : null;
+    var existing = state.user && (state.user.pinHash || state.user.pin) ? state.user : null;
     root.innerHTML = "";
     var card = el(
       '<div class="auth">' +
@@ -444,23 +456,37 @@
             '<button class="btn solid wide" type="submit">' + (existing ? "Unlock" : "Save PIN & continue") + "</button>" +
           "</form>" +
           (existing ? '<button class="linkbtn" id="reset">Remove PIN lock / switch account</button>' : '<button class="linkbtn" id="skip-pin">Back to studio without PIN</button>') +
-          '<p class="fineprint">Your drafts stay in this browser. The PIN is an optional local privacy lock — not server authentication.</p>' +
+          '<p class="fineprint">Your drafts stay in this browser. The PIN is hashed locally as an optional privacy lock — not server authentication.</p>' +
         "</div>" +
       "</div>"
     );
     root.appendChild(card);
 
-    $("#auth-form").addEventListener("submit", function (e) {
+    $("#auth-form").addEventListener("submit", async function (e) {
       e.preventDefault();
       var f = e.target, err = $("#auth-err");
       var pin = f.pin.value.trim();
       if (!/^\d{4,8}$/.test(pin)) { err.textContent = "PIN must be 4–8 digits."; return; }
       if (existing) {
-        if (pin !== existing.pin) { err.textContent = "Wrong PIN. Try again."; return; }
+        var ok = false;
+        if (existing.pinHash) {
+          ok = (await hashPin(pin, existing.salt || "")) === existing.pinHash;
+        } else if (existing.pin) {
+          ok = pin === existing.pin;
+          if (ok) {
+            var newSalt = uid();
+            existing.salt = newSalt;
+            existing.pinHash = await hashPin(pin, newSalt);
+            delete existing.pin;
+            writeJSON(USER_KEY, existing);
+          }
+        }
+        if (!ok) { err.textContent = "Wrong PIN. Try again."; return; }
         state.unlocked = true; state.screen = state.pid ? "editor" : "dashboard"; render();
       } else {
         var contact = (f.contact && f.contact.value.trim()) || "Local Studio";
-        state.user = { contact: contact, pin: pin, createdAt: Date.now() };
+        var salt = uid();
+        state.user = { contact: contact, salt: salt, pinHash: await hashPin(pin, salt), createdAt: Date.now() };
         writeJSON(USER_KEY, state.user);
         state.unlocked = true; state.screen = "dashboard"; render();
       }
@@ -481,7 +507,7 @@
   /* ============================ dashboard ============================ */
   function renderDashboard() {
     root.innerHTML = "";
-    var hasPin = !!(state.user && state.user.pin);
+    var hasPin = !!(state.user && (state.user.pinHash || state.user.pin));
     var head = el(
       '<header class="bar">' +
         '<div class="bar-in">' +
@@ -603,25 +629,42 @@
   }
 
   /* ============================ editor ============================ */
-  var previewTimer, previewSeq = 0;
+  var previewTimer, previewSeq = 0, lastPreviewStructKey = "";
   function previewCardURL(card) {
     return cardURL(card).then(function (url) {
       return state.previewGate ? url : url.replace("#i=", "?preview=open#i=");
     });
   }
-  function refreshPreview() {
+  function structuralKey(card, cfg) {
+    return JSON.stringify([
+      card.id, state.previewGate, cfg.type, cfg.palette, cfg.style, cfg.motif || "",
+      cfg.doodles || "", cfg.customDoodle || null, cfg.effects, cfg.decor, cfg.gate, cfg.lang, cfg.density, cfg.bgfx
+    ]);
+  }
+  function refreshPreview(forceReload) {
     var card = currentCard(); var frame = $("#preview");
-    var openBtn = $("#openfull"), copyBtn = $("#copyone");
+    var openBtn = $("#openfull"), copyBtn = $("#copyone"), qrBtn = $("#qrbtn");
     if (openBtn) openBtn.disabled = !card;
     if (copyBtn) copyBtn.disabled = !card;
+    if (qrBtn) qrBtn.disabled = !card;
     if (!frame) return;
     clearTimeout(previewTimer);
-    if (!card) { frame.src = "about:blank"; return; }
+    if (!card) { frame.src = "about:blank"; lastPreviewStructKey = ""; return; }
     var targetId = card.id, seq = ++previewSeq;
     previewTimer = setTimeout(async function () {
+      if (seq !== previewSeq || state.cid !== targetId || !frame || !frame.isConnected) return;
+      var cfg = buildConfig(card);
+      var sKey = structuralKey(card, cfg);
+      if (!forceReload && !state.previewGate && sKey === lastPreviewStructKey && frame.contentWindow && frame.src && frame.src !== "about:blank") {
+        try {
+          frame.contentWindow.postMessage({ type: "shubh-preview-update", config: cfg }, location.origin);
+          return;
+        } catch (e) {}
+      }
+      lastPreviewStructKey = sKey;
       var url = await previewCardURL(card);
       if (seq === previewSeq && state.cid === targetId && frame && frame.isConnected) frame.src = url;
-    }, 350);
+    }, 300);
   }
 
   function renderEditor() {
@@ -654,8 +697,9 @@
         '<div class="prev-frame"><iframe id="preview" title="Live preview" referrerpolicy="no-referrer"></iframe></div>' +
         '<div class="prev-actions">' +
           '<button class="btn sm" id="togglegate" type="button">' + (state.previewGate ? "Preview open card" : "Preview gate") + "</button>" +
+          '<button class="btn sm" id="qrbtn" type="button">QR Code</button>' +
           '<button class="btn sm" id="openfull" type="button">Open full</button>' +
-          '<button class="btn sm solid" id="copyone" type="button">Copy this link</button>' +
+          '<button class="btn sm solid" id="copyone" type="button">Copy link</button>' +
         "</div>" +
         (state.neonAvailable ? '<button class="btn sm wide ghost" id="saveshort" type="button">Save short cloud link (Neon DB)</button>' : "") +
         '<div id="sets"></div>' +
@@ -671,8 +715,9 @@
     $("#togglegate").addEventListener("click", function () {
       state.previewGate = !state.previewGate;
       $("#togglegate").textContent = state.previewGate ? "Preview open card" : "Preview gate";
-      refreshPreview();
+      refreshPreview(true);
     });
+    $("#qrbtn").addEventListener("click", function () { var c = currentCard(); if (c) openQrModal(c); });
     $("#openfull").addEventListener("click", async function () { var c = currentCard(); if (c) window.open(await cardURL(c), "_blank", "noopener"); });
     $("#copyone").addEventListener("click", async function () { var c = currentCard(); if (c) copyLink(await cardURL(c)); });
     var shortBtn = $("#saveshort");
@@ -899,7 +944,7 @@
           if (!card.editToken) card.editToken = uid() + uid();
           var res = await fetch("/api/invitations", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-edit-token": card.editToken },
             body: JSON.stringify({ id: card.id, slug: slug, title: cfg.heading || cardLabel(card), config: cfg, editToken: card.editToken })
           });
           var data = await res.json();
@@ -907,13 +952,84 @@
           card.slug = (data.invitation && data.invitation.slug) || slug;
           save();
           var base = location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "invite.html");
-          copyLink(base + "?slug=" + encodeURIComponent(card.slug));
+          var shortUrl = base + "?slug=" + encodeURIComponent(card.slug);
+          copyLink(shortUrl);
+          var rec = $("#short-recovery", form);
+          if (rec) {
+            rec.hidden = false;
+            $("#short-token-val", rec).textContent = card.editToken;
+          }
         } catch (ex) {
           err.textContent = ex.message || "Could not save short link.";
         } finally {
           btn.disabled = false; btn.textContent = "Save & copy link";
         }
       });
+      var recHtml = el(
+        '<div id="short-recovery" class="qr-recovery" hidden>' +
+          '<p class="muted sm"><strong>Host recovery key:</strong> Keep this key if you clear browser data and need to update <code>?slug=</code> later.</p>' +
+          '<div class="qr-token-row"><code id="short-token-val"></code><button type="button" class="btn sm" id="copy-rec">Copy key</button></div>' +
+        "</div>"
+      );
+      form.appendChild(recHtml);
+      $("#copy-rec", recHtml).addEventListener("click", function () {
+        if (navigator.clipboard && card.editToken) navigator.clipboard.writeText(card.editToken).then(function () { toast("Recovery key copied"); });
+      });
+    });
+  }
+
+  async function openQrModal(card) {
+    var qrApi = window.SHUBH_QR;
+    if (!qrApi) { toast("QR generator is unavailable."); return; }
+    var targetUrl = card.slug
+      ? (location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "invite.html") + "?slug=" + encodeURIComponent(card.slug))
+      : await cardURL(card);
+
+    modal("Invitation QR Code · " + cardLabel(card), function (body) {
+      var wrap = el('<div class="qr-modal"></div>');
+      try {
+        var svgStr = qrApi.toSvg(targetUrl, { fg: "#3D0A10", bg: "#FAF6EF", margin: 3 });
+        wrap.innerHTML =
+          '<div class="qr-box">' + svgStr + "</div>" +
+          '<p class="muted sm">' + (card.slug ? "Scanning opens your short cloud link." : "Scanning opens your self-contained invitation link.") + "</p>" +
+          '<div class="ai-actions">' +
+            '<button type="button" class="btn solid" id="qr-dl-png">Download PNG</button>' +
+            '<button type="button" class="btn" id="qr-dl-svg">Download SVG</button>' +
+          "</div>";
+        body.appendChild(wrap);
+
+        $("#qr-dl-svg", wrap).addEventListener("click", function () {
+          var blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+          var u = URL.createObjectURL(blob);
+          var a = document.createElement("a"); a.href = u; a.download = "shubh-nimantran-qr.svg";
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
+        });
+
+        $("#qr-dl-png", wrap).addEventListener("click", function () {
+          var img = new Image();
+          var svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+          var svgUrl = URL.createObjectURL(svgBlob);
+          img.onload = function () {
+            var canvas = document.createElement("canvas");
+            canvas.width = 640; canvas.height = 640;
+            var ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, 640, 640);
+            URL.revokeObjectURL(svgUrl);
+            var a = document.createElement("a");
+            a.href = canvas.toDataURL("image/png");
+            a.download = "shubh-nimantran-qr.png";
+            document.body.appendChild(a); a.click(); a.remove();
+          };
+          img.src = svgUrl;
+        });
+      } catch (err) {
+        wrap.innerHTML =
+          '<p class="form-err">' + esc(err && err.message ? err.message : "Could not generate QR code.") + "</p>" +
+          '<p class="muted sm">Tip: Fragment links with long event lists or custom doodles exceed QR capacity. ' +
+          (state.neonAvailable ? 'Click <strong>Save short cloud link (Neon DB)</strong> first to generate a crisp scannable QR code.' : "Shorten the message or deploy with Neon DB for short links.") + "</p>";
+        body.appendChild(wrap);
+      }
     });
   }
 
